@@ -272,9 +272,21 @@ export function HomePage() {
     jumpToList()
   }
 
-  // 赏品详情、福利房、活动页尚未迁移到 (web)，点击先给提示，待页面迁移后再接跳转
-  function handleBoxClick() {
+  // 一番賞已接入详情；其余玩法详情页尚未迁移
+  function handleBoxClick(item: BoxItem) {
+    if (item.mode === 'LIMITED') {
+      router.push(`/limited?box_id=${item.id}`)
+      return
+    }
     showToast('賞品詳情頁尚未接入')
+  }
+
+  function handleRollClick() {
+    if (!roll?.roll_id) {
+      showToast('福利房尚未接入')
+      return
+    }
+    router.push(`/roll?roll_id=${roll.roll_id}`)
   }
 
   return (
@@ -289,7 +301,7 @@ export function HomePage() {
           </div>
         </div>
 
-        {roll && <RollBanner roll={roll} unit={coinUnit} onClick={() => showToast('福利房尚未接入')} />}
+        {roll && <RollBanner roll={roll} unit={coinUnit} onClick={handleRollClick} />}
 
         <div className="hx-stickyline" ref={stickyRef}>
           {!roll && <div className="hx-stickyline-bg" />}
@@ -311,12 +323,12 @@ export function HomePage() {
               <div className="hx-content">
                 <div className="hx-col">
                   {leftList.map(item => (
-                    <BoxCard key={item.id} item={item} unit={coinUnit} onClick={handleBoxClick} />
+                    <BoxCard key={item.id} item={item} unit={coinUnit} onClick={() => handleBoxClick(item)} />
                   ))}
                 </div>
                 <div className="hx-col">
                   {rightList.map(item => (
-                    <BoxCard key={item.id} item={item} unit={coinUnit} onClick={handleBoxClick} />
+                    <BoxCard key={item.id} item={item} unit={coinUnit} onClick={() => handleBoxClick(item)} />
                   ))}
                 </div>
               </div>

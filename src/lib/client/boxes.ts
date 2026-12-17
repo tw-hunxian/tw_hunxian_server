@@ -13,8 +13,11 @@ import {
   mhStages,
   mhTouch,
 } from '@/db/schema'
+import { buildRedisKey, getRedis } from '@/lib/common/redis'
 import { calcDiscountPriceYuan, fenToYuan, getFullPath, getSourceDomainName } from './format'
 import { getHotValueMap } from './hot-value'
+
+const CONFIG_CACHE_TTL_SEC = 86400 // 对齐旧 ConfigModel::getConfigValByName
 
 export type PlayKey = 'limited' | 'king' | 'boundless' | 'stages' | 'casing' | 'touch'
 
@@ -38,8 +41,24 @@ const PLAY_TABLE_MAP = {
 } as const
 
 export async function getConfigValue(name: string, defaultVal: string): Promise<string> {
+  const cacheKey = buildRedisKey(`config:${name}`)
+  const redis = getRedis()
+  try {
+    const cached = await redis.get(cacheKey)
+    if (cached != null) return cached
+  } catch {
+    // Redis 不可用时降级查库，避免拖垮读配置
+  }
+
   const [row] = await db.select({ value: mhConfig.value }).from(mhConfig).where(eq(mhConfig.name, name)).limit(1)
-  return row ? row.value : defaultVal
+  if (!row) return defaultVal
+
+  try {
+    await redis.set(cacheKey, row.value, 'EX', CONFIG_CACHE_TTL_SEC)
+  } catch {
+    // 回写失败不影响返回
+  }
+  return row.value
 }
 
 // 1:1 迁移自 tw_backend 各玩法 Model::getAll + Service::listHandle

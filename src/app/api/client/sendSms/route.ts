@@ -2,6 +2,7 @@ import { AREA_TAIWAN, isValidAreaCode } from '@/lib/client/area-code'
 import { generateSmsCode, getSendLimitCount, markSendPlatformError, recordSendSuccess, sendSmsByArea } from '@/lib/client/sms'
 import { isMissingParam, readJsonBody } from '@/lib/client/request-body'
 import { findUserByPhone, isPhoneAllowed } from '@/lib/client/user'
+import { logApiError } from '@/lib/common/api-error-log'
 import { fail, ok } from '@/lib/response'
 
 export const dynamic = 'force-dynamic'
@@ -52,8 +53,7 @@ export async function POST(request: Request) {
     return ok([], '發送成功')
   }
   catch (error) {
-    // 临时调试：打印被吞掉的真实异常，定位后可删除
-    console.error('[sendSms] 未捕获异常', error)
+    await logApiError({ route: '/api/client/sendSms', error })
     return fail('系統繁忙,請稍後重試')
   }
 }

@@ -31,6 +31,7 @@ export const danmuList: DanmuItem[] = [
 ]
 
 export const rollHome: RollHome = {
+  roll_id: 1,
   title: '官方房間',
   avatar: '/static/images/user-default-avatar.png',
   is_official: 1,

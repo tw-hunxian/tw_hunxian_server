@@ -1,0 +1,566 @@
+'use client'
+
+import type { CSSProperties, ReactNode } from 'react'
+import Link from 'next/link'
+import { useEffect, useRef, useState } from 'react'
+import { getStoredToken } from '@/components/auth/login-modal'
+import type { ApiResult } from '@/lib/response'
+
+const r = (value: number) => `calc(${value} * var(--rpx))`
+
+const SKIP_ANIM_KEY = 'hx_skip_draw_animation'
+const AGREED_KEY = 'hx_order_agreed'
+
+export type LimitedPreviewData = {
+  limited_id: number
+  limited_box_id: number
+  name: string
+  cover_pic: string
+  price: number
+  num: number
+  total_price: number
+  discounts_rate: number
+  free_lottery_num: number
+  user_integral: number
+  user_box_coin: number
+}
+
+export type PayOrderDetail = {
+  list: Array<{
+    cover_pic: string
+    name: string
+    level: number
+    level_name: string
+    price: number
+    cost_price: number
+    recovery_price: number
+    animation_url: string
+  }>
+  first: { name: string, level: number, animation_url: string } | Record<string, never>
+}
+
+type PreviewParams = {
+  limited_box_id: number
+  num: number
+  is_all: number
+}
+
+function readBool(key: string, fallback: boolean) {
+  try {
+    const raw = localStorage.getItem(key)
+    if (raw === null) return fallback
+    return raw === '1'
+  }
+  catch {
+    return fallback
+  }
+}
+
+function writeBool(key: string, value: boolean) {
+  try {
+    localStorage.setItem(key, value ? '1' : '0')
+  }
+  catch {
+    // ignore
+  }
+}
+
+// 对齐旧 platformCoinBalance：numeral(integral).format('0,0')
+function formatBalance(value: number | string) {
+  const n = Math.trunc(Number(value) || 0)
+  return n.toLocaleString('en-US')
+}
+
+async function authJson<T>(path: string, init?: RequestInit): Promise<{ ok: boolean, unauthorized: boolean, data: T | null, msg: string }> {
+  const token = getStoredToken()
+  const res = await fetch(path, {
+    ...init,
+    cache: 'no-store',
+    headers: {
+      ...(init?.headers ?? {}),
+      Authorization: `Bearer ${token}`,
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+    },
+  })
+  if (res.status === 401) return { ok: false, unauthorized: true, data: null, msg: '請先登入' }
+  const body = (await res.json()) as ApiResult<T>
+  return { ok: body.code === 0, unauthorized: false, data: body.code === 0 ? body.data : null, msg: body.msg }
+}
+
+function CheckRow({
+  checked,
+  onToggle,
+  children,
+}: {
+  checked: boolean
+  onToggle: () => void
+  children: ReactNode
+}) {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onToggle}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') onToggle()
+      }}
+      style={{
+        width: 'fit-content',
+        display: 'flex',
+        alignItems: 'center',
+        gap: r(12),
+        cursor: 'pointer',
+        userSelect: 'none',
+      }}
+    >
+      <img
+        src={checked ? '/static/images/order-select.png' : '/static/images/order-unselect.png'}
+        alt=""
+        style={{ width: r(30), height: r(30), display: 'block', flexShrink: 0 }}
+      />
+      <div style={{ fontSize: r(22), color: '#999999', lineHeight: 1 }}>{children}</div>
+    </div>
+  )
+}
+
+// 本批仅 LIMITED + 平台币；UI 对齐旧 com-preview
+export function LimitedPreviewModal({
+  open,
+  params,
+  unit = '水晶',
+  onClose,
+  onNeedLogin,
+  onSuccess,
+  onFail,
+  onToast,
+}: {
+  open: boolean
+  params: PreviewParams | null
+  unit?: string
+  onClose: () => void
+  onNeedLogin: () => void
+  onSuccess: (detail: PayOrderDetail, meta: { skipAnimation: boolean }) => void
+  onFail?: (msg: string) => void
+  onToast: (msg: string) => void
+}) {
+  const [preview, setPreview] = useState<LimitedPreviewData | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [paying, setPaying] = useState(false)
+  const [agreed, setAgreed] = useState(true)
+  const [skipAnimation, setSkipAnimation] = useState(false)
+  const seqRef = useRef(0)
+
+  useEffect(() => {
+    if (!open) return
+    setAgreed(readBool(AGREED_KEY, true))
+    setSkipAnimation(readBool(SKIP_ANIM_KEY, false))
+  }, [open])
+
+  useEffect(() => {
+    if (!open || !params) {
+      setPreview(null)
+      return
+    }
+    const seq = ++seqRef.current
+    setLoading(true)
+    void authJson<LimitedPreviewData>('/api/client/limited/preview', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    }).then((res) => {
+      if (seq !== seqRef.current) return
+      setLoading(false)
+      if (res.unauthorized) {
+        onNeedLogin()
+        onClose()
+        return
+      }
+      if (!res.ok || !res.data) {
+        onToast(res.msg || '預覽失敗')
+        onClose()
+        return
+      }
+      setPreview(res.data)
+    }).catch(() => {
+      if (seq !== seqRef.current) return
+      setLoading(false)
+      onToast('系統繁忙,請稍後重試')
+      onClose()
+    })
+  }, [open, params, onClose, onNeedLogin, onToast])
+
+  function toggleAgreed() {
+    setAgreed((v) => {
+      const next = !v
+      writeBool(AGREED_KEY, next)
+      return next
+    })
+  }
+
+  function toggleSkip() {
+    setSkipAnimation((v) => {
+      const next = !v
+      writeBool(SKIP_ANIM_KEY, next)
+      return next
+    })
+  }
+
+  async function handlePay() {
+    if (!params || !preview || paying) return
+    if (!agreed) {
+      onToast('請先勾選協議')
+      return
+    }
+    setPaying(true)
+    try {
+      const submit = await authJson<{ order_id: number, is_pay: number }>('/api/client/limited/submit', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...params,
+          is_integral: 1,
+        }),
+      })
+      if (submit.unauthorized) {
+        onNeedLogin()
+        return
+      }
+      if (!submit.ok || !submit.data) {
+        onFail?.(submit.msg || '支付失敗')
+        onToast(submit.msg || '支付失敗')
+        return
+      }
+      if (submit.data.is_pay !== 1) {
+        onToast('暫僅支援平台幣支付')
+        return
+      }
+      const detail = await authJson<PayOrderDetail>(
+        `/api/client/limited/payOrderDetail?order_id=${submit.data.order_id}`,
+      )
+      if (!detail.ok || !detail.data) {
+        onFail?.(detail.msg || '取得開獎結果失敗')
+        onToast(detail.msg || '取得開獎結果失敗')
+        return
+      }
+      onSuccess(detail.data, { skipAnimation })
+      onClose()
+    }
+    catch {
+      onFail?.('系統繁忙,請稍後重試')
+      onToast('系統繁忙,請稍後重試')
+    }
+    finally {
+      setPaying(false)
+    }
+  }
+
+  if (!open) return null
+
+  const overlay: CSSProperties = {
+    position: 'fixed',
+    inset: 0,
+    zIndex: 950,
+    background: 'rgba(0,0,0,0.45)',
+    display: 'flex',
+    alignItems: 'flex-end',
+  }
+  const panel: CSSProperties = {
+    position: 'relative',
+    width: '100%',
+    maxHeight: '80vh',
+    overflow: 'hidden',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    background: '#fff',
+  }
+  // 对齐旧 rootCardClass
+  const card: CSSProperties = {
+    margin: `0 ${r(30)} ${r(24)}`,
+    borderRadius: 8,
+    background: '#F8F8F8',
+    overflow: 'hidden',
+  }
+
+  return (
+    <div style={overlay}>
+      <div style={panel} onClick={e => e.stopPropagation()}>
+        <div
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            width: '100%',
+            background: 'linear-gradient(to bottom, #FFF8C5, #FFFFFF)',
+            pointerEvents: 'none',
+          }}
+        >
+          <img src="/static/images/custom-order-bg.png" alt="" style={{ width: '100%', height: 'auto', display: 'block' }} />
+        </div>
+
+        <div style={{ position: 'relative', padding: 12, textAlign: 'center' }}>
+          <div style={{ fontSize: 16, fontWeight: 700, color: '#000' }}>確認訂單</div>
+          <button
+            type="button"
+            aria-label="關閉"
+            onClick={onClose}
+            style={{
+              position: 'absolute',
+              right: 0,
+              top: '50%',
+              transform: 'translateY(-50%)',
+              border: 'none',
+              background: 'transparent',
+              padding: 12,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#333',
+            }}
+          >
+            {/* 对齐 wd-icon close */}
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
+              <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </button>
+        </div>
+
+        <div style={{ position: 'relative', maxHeight: '70vh', overflowY: 'auto' }}>
+          {preview && (
+            <>
+              <div style={{ padding: `0 ${r(10)}` }}>
+                <div style={{ display: 'flex', alignItems: 'stretch', gap: 12, padding: 14 }}>
+                  <img
+                    src={preview.cover_pic}
+                    alt=""
+                    style={{ width: 64, height: 64, borderRadius: 8, objectFit: 'cover', background: '#f3f3f3', flexShrink: 0 }}
+                  />
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '8px 0', minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontSize: r(26),
+                        color: '#000',
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {preview.name}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', fontSize: r(20) }}>
+                      <span>
+                        單價
+                        {' '}
+                        <span style={{ fontWeight: 600 }}>
+                          {preview.price}
+                          {' '}
+                          {unit}
+                        </span>
+                      </span>
+                      <span>
+                        ×
+                        {preview.num}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 付款方式：对齐旧 wd-cell；渠道名为 PLATFORM_COIN（unit）非「平台幣」 */}
+              <div style={card}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    // wd-cell：上下 10px、左右 15px，标题 14px #999
+                    padding: '10px 15px',
+                    fontSize: 14,
+                  }}
+                >
+                  <span style={{ color: '#999', width: r(150), flexShrink: 0 }}>付款方式</span>
+                  <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    <span style={{ color: '#000' }}>{unit}</span>
+                    <span
+                      style={{
+                        marginLeft: r(10),
+                        borderRadius: 999,
+                        background: '#E7EBF5',
+                        color: '#435990',
+                        padding: `${r(6)} ${r(14)}`,
+                        fontSize: r(22),
+                      }}
+                    >
+                      餘額：
+                      {formatBalance(preview.user_integral)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 优惠券行：对齐旧 isCouponAvailable；本批暂不接选券，展示空态文案 */}
+              {params && params.is_all !== 1 && Number(preview.discounts_rate) === 0 && (
+                <div style={card}>
+                  <button
+                    type="button"
+                    onClick={() => onToast('優惠券即將開放')}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      width: '100%',
+                      padding: '10px 15px',
+                      fontSize: 14,
+                      border: 'none',
+                      background: 'transparent',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <span style={{ color: '#999', width: r(150), flexShrink: 0 }}>優惠券</span>
+                    <span style={{ color: '#000', display: 'flex', alignItems: 'center', gap: 4 }}>
+                      暫無可用的優惠券
+                      <span style={{ color: '#c0c0c0', fontSize: 16, lineHeight: 1 }}>›</span>
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              {/* 需支付：右对齐大号金额 */}
+              <div style={card}>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'flex-end',
+                    gap: 8,
+                    padding: `12px ${r(18)} 8px 0`,
+                  }}
+                >
+                  <div style={{ fontSize: r(26), color: '#6b7280' }}>需支付</div>
+                  <div style={{ display: 'flex', alignItems: 'baseline' }}>
+                    <span
+                      style={{
+                        fontFamily: 'Outfit, OutfitMedium, Helvetica Neue, Arial, sans-serif',
+                        fontSize: r(60),
+                        fontWeight: 700,
+                        color: '#000',
+                        lineHeight: 1,
+                      }}
+                    >
+                      {preview.total_price}
+                    </span>
+                    <span style={{ paddingLeft: r(4), fontSize: r(30), fontWeight: 700, color: '#000' }}>
+                      {unit}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        <div style={{ position: 'relative', padding: `16px 16px calc(16px + env(safe-area-inset-bottom))` }}>
+          <div style={{ paddingBottom: 8 }}>
+            <CheckRow checked={agreed} onToggle={toggleAgreed}>
+              <span>
+                我已閱讀並同意
+                <Link
+                  href="/article?id=3"
+                  onClick={e => e.stopPropagation()}
+                  style={{ color: '#FFB219', textDecoration: 'none' }}
+                >
+                  《購買說明》
+                </Link>
+                <Link
+                  href="/article?id=4"
+                  onClick={e => e.stopPropagation()}
+                  style={{ color: '#FFB219', textDecoration: 'none' }}
+                >
+                  《發貨須知》
+                </Link>
+              </span>
+            </CheckRow>
+          </div>
+
+          <div style={{ paddingBottom: 10 }}>
+            <CheckRow checked={skipAnimation} onToggle={toggleSkip}>
+              跳過抽賞動畫
+            </CheckRow>
+          </div>
+
+          {/* 对齐旧版截图取样：黄底 #F8CB10、黑字、胶囊圆角；loading 时文案仍「確認支付」只禁用 */}
+          <button
+            type="button"
+            disabled={paying || loading || !preview}
+            onClick={() => void handlePay()}
+            style={{
+              width: '100%',
+              height: 44,
+              border: 'none',
+              borderRadius: 999,
+              background: '#F8CB10',
+              color: '#000',
+              fontSize: 16,
+              fontWeight: 700,
+              lineHeight: 1,
+              opacity: paying || loading || !preview ? 0.6 : 1,
+              cursor: paying || loading || !preview ? 'not-allowed' : 'pointer',
+            }}
+          >
+            確認支付
+          </button>
+        </div>
+
+        {/* 对齐旧 com-preview：rgba(255,255,255,0.7) + wd-loading 圆环 */}
+        {(loading || paying) && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              background: 'rgba(255,255,255,0.7)',
+              zIndex: 2,
+            }}
+          >
+            <PreviewLoadingRing />
+            <style>{`@keyframes hx-preview-spin { to { transform: rotate(360deg); } }`}</style>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// 近似 wd-loading type=ring color=#4D80F0 size=32px duration=2s
+function PreviewLoadingRing() {
+  return (
+    <div
+      aria-hidden
+      style={{ width: 32, height: 32, animation: 'hx-preview-spin 2s linear infinite' }}
+    >
+      <svg viewBox="0 0 200 200" width="32" height="32">
+        <defs>
+          <linearGradient id="hxPreviewRingA" gradientUnits="userSpaceOnUse" x1="50" x2="50" y2="180">
+            <stop offset="0" stopColor="#4D80F0" />
+            <stop offset="1" stopColor="#a6bff7" />
+          </linearGradient>
+          <linearGradient id="hxPreviewRingB" gradientUnits="userSpaceOnUse" x1="150" y1="20" x2="150" y2="180">
+            <stop offset="0" stopColor="#fff" stopOpacity="0" />
+            <stop offset="1" stopColor="#a6bff7" />
+          </linearGradient>
+        </defs>
+        <path
+          fill="url(#hxPreviewRingA)"
+          d="M20 100c0-44.1 35.9-80 80-80V0C44.8 0 0 44.8 0 100s44.8 100 100 100v-20c-44.1 0-80-35.9-80-80z"
+        />
+        <path
+          fill="url(#hxPreviewRingB)"
+          d="M100 0v20c44.1 0 80 35.9 80 80s-35.9 80-80 80v20c55.2 0 100-44.8 100-100S155.2 0 100 0z"
+        />
+        <circle cx="100" cy="10" r="10" fill="#4D80F0" />
+      </svg>
+    </div>
+  )
+}

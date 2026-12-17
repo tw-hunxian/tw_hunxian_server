@@ -2,6 +2,7 @@ import { inArray } from 'drizzle-orm'
 import { db } from '@/db'
 import { mhUser } from '@/db/schema'
 import { getFullPath, getSourceDomainName } from '@/lib/client/format'
+import { logApiError } from '@/lib/common/api-error-log'
 import { buildRedisKey, getRedis } from '@/lib/common/redis'
 import { fail, ok } from '@/lib/response'
 
@@ -45,8 +46,8 @@ async function attachAvatars(records: PrizeRecord[]): Promise<void> {
     for (const user of users) avatarByUid.set(user.uid, getFullPath(user.avatar, domain))
   }
   catch (error) {
-    // 头像查询失败不应拖垮整个列表，记录日志后头像统一置空
-    console.error('[getHighLevelRecords] 头像查询失败', error)
+    // 头像查询失败不应拖垮整个列表，落库后头像统一置空
+    await logApiError({ route: '/api/client/prizeRecord/getHighLevelRecords', error })
   }
 
   for (const record of targets) {

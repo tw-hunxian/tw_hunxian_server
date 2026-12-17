@@ -70,6 +70,7 @@ export interface DanmuItem {
 
 /** Roll 房首页展示 */
 export interface RollHome {
+  roll_id: number
   title: string
   avatar: string
   // 房间封面与房主昵称：老版头像/标题在缺省时分别回退到这两个字段

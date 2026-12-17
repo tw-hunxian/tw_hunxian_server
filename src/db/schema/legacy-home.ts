@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { bigint, index, integer, numeric, pgTable, smallint, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/pg-core'
+import { bigint, index, integer, numeric, pgTable, primaryKey, smallint, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/pg-core'
 
 // 按 tw_backend 的 MySQL mh_* 表结构转为 PostgreSQL（Neon + Drizzle）。
 // 主键统一 bigint + 独立 sequence；无库级外键。
@@ -59,6 +59,7 @@ export const mhUser = pgTable('mh_user', {
   vipLevel: integer('vip_level').notNull().default(0),
   integral: bigint('integral', { mode: 'number' }).notNull().default(0), // 余额，单位分
   points: bigint('points', { mode: 'number' }).notNull().default(0), // 积分，单位分
+  boxCoin: bigint('box_coin', { mode: 'number' }).notNull().default(0), // 盲盒币，单位分
   gameCoin: bigint('game_coin', { mode: 'number' }).notNull().default(0), // 游戏币，单位分
   soulCoins: bigint('soul_coins', { mode: 'number' }).notNull().default(0), // 灵魂币，单位分
   userIdentity: smallint('user_identity').notNull().default(0),
@@ -89,6 +90,7 @@ export const mhGoods = pgTable('mh_goods', {
   costPrice: bigint('cost_price', { mode: 'number' }).notNull().default(0), // 分
   recoveryPrice: bigint('recovery_price', { mode: 'number' }).notNull().default(0), // 分
   isPresale: smallint('is_presale').notNull().default(0), // 0否 1是
+  goodsType: smallint('goods_type').notNull().default(1), // 1普通 4宝箱等
   status: smallint('status').notNull().default(0),
 })
 
@@ -97,25 +99,78 @@ export const mhRoll = pgTable('mh_roll', {
   uid: bigint('uid', { mode: 'number' }).notNull().default(0),
   title: varchar('title', { length: 64 }).notNull().default(''),
   coverPic: varchar('cover_pic', { length: 255 }).notNull().default(''),
+  insidePic: varchar('inside_pic', { length: 255 }).notNull().default(''), // 内部图
   startTime: timestamp('start_time', { withTimezone: true }),
   endTime: timestamp('end_time', { withTimezone: true }),
-  attrType: smallint('attr_type').notNull().default(1),
+  attrType: smallint('attr_type').notNull().default(1), // 0无 1密码 2流水
+  attrValue: varchar('attr_value', { length: 255 }).notNull().default(''), // 密码或流水门槛，详情接口不返回
+  introduce: text('introduce').notNull().default(''), // 房间描述 / 官方富文本
+  explain: varchar('explain', { length: 255 }).notNull().default(''), // 驳回说明
   isOfficial: smallint('is_official').notNull().default(0),
   isHome: smallint('is_home').notNull().default(0),
-  isOpen: smallint('is_open').notNull().default(0),
+  isOpen: smallint('is_open').notNull().default(0), // 是否已开奖
   isRelease: smallint('is_release').notNull().default(1),
   isReject: smallint('is_reject').notNull().default(1),
-  status: smallint('status').notNull().default(0),
+  weigh: integer('weigh').notNull().default(0),
+  openTime: timestamp('open_time', { withTimezone: true }), // 开奖时间
+  prizeReturn: smallint('prize_return').notNull().default(0), // 1全部发放 2全部退回
+  status: smallint('status').notNull().default(0), // 0正常 1删除
   createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
 }, t => [index('mh_roll_home_idx').on(t.isHome, t.isOpen, t.isRelease, t.isReject, t.status)])
 
 export const mhRollPrize = pgTable('mh_roll_prize', {
   rollPrizeId: bigint('roll_prize_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_roll_prize_id_seq'::regclass)`),
   rollId: bigint('roll_id', { mode: 'number' }).notNull(),
-  attrType: smallint('attr_type').notNull().default(1), // 1商品
+  attrType: smallint('attr_type').notNull().default(1), // 1商品 2优惠券
   attrValue: bigint('attr_value', { mode: 'number' }).notNull().default(0),
   num: integer('num').notNull().default(1),
+  weigh: integer('weigh').notNull().default(0), // 详情奖品排序
 }, t => [index('mh_roll_prize_roll_idx').on(t.rollId, t.attrType)])
+
+// 参与记录：详情热度 / is_join / join_num / 抽奖码 / 中奖
+export const mhJoinRoll = pgTable('mh_join_roll', {
+  joinRollId: bigint('join_roll_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_join_roll_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  rollId: bigint('roll_id', { mode: 'number' }).notNull().default(0),
+  code: varchar('code', { length: 32 }).notNull().default(''), // 抽奖码
+  isWinning: smallint('is_winning').notNull().default(0), // 0未中 1中奖
+  winningData: text('winning_data').notNull().default(''), // JSON：[{roll_prize_id}]
+  winningTime: timestamp('winning_time', { withTimezone: true }),
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+}, t => [
+  index('mh_join_roll_uid_roll_idx').on(t.uid, t.rollId),
+  index('mh_join_roll_roll_idx').on(t.rollId),
+])
+
+// 订单：流水校验 + 一番赏下单共用；字段对齐旧 OrderModel
+export const mhOrder = pgTable('mh_order', {
+  orderId: bigint('order_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_order_id_seq'::regclass)`),
+  orderNo: varchar('order_no', { length: 64 }).notNull().default(''),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  sourceId: integer('source_id').notNull().default(0),
+  sonSourceId: integer('son_source_id').notNull().default(0), // 1奶补免费票等
+  masterId: bigint('master_id', { mode: 'number' }).notNull().default(0), // 玩法主 id，如 limited_id
+  sonId: bigint('son_id', { mode: 'number' }).notNull().default(0), // 子 id，如 limited_box_id
+  num: integer('num').notNull().default(0),
+  originalPrice: bigint('original_price', { mode: 'number' }).notNull().default(0), // 分
+  price: bigint('price', { mode: 'number' }).notNull().default(0), // 现金应付，分
+  realPrice: bigint('real_price', { mode: 'number' }).notNull().default(0), // 实付口径，分
+  integral: bigint('integral', { mode: 'number' }).notNull().default(0), // 平台币支付额，分
+  boxCoin: bigint('box_coin', { mode: 'number' }).notNull().default(0), // 盲盒币支付额，分
+  userCouponId: bigint('user_coupon_id', { mode: 'number' }).notNull().default(0),
+  couponPrice: bigint('coupon_price', { mode: 'number' }).notNull().default(0), // 券抵扣，分
+  snapDiscountsRate: numeric('snap_discounts_rate', { precision: 4, scale: 2, mode: 'number' }).notNull().default(0),
+  payMode: smallint('pay_mode').notNull().default(0), // 1平台币 2现金 3盲盒币
+  payChannel: varchar('pay_channel', { length: 16 }).notNull().default(''),
+  isPay: smallint('is_pay').notNull().default(0), // 1已支付
+  payTime: timestamp('pay_time', { withTimezone: true }),
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+}, t => [
+  index('mh_order_uid_pay_idx').on(t.uid, t.isPay, t.payTime),
+])
 
 // 6 大玩法主表（字段对齐 tw_backend 对应 Model::getAll）
 export const mhLimited = pgTable('mh_limited', {
@@ -133,6 +188,8 @@ export const mhLimited = pgTable('mh_limited', {
   tagColor: varchar('tag_color', { length: 16 }).notNull().default(''),
   tagBgColor: varchar('tag_bg_color', { length: 16 }).notNull().default(''),
   channel: smallint('channel').notNull().default(63), // 可见平台位掩码，63 全部，与旧库 channel & ? > 0 一致
+  num: integer('num').notNull().default(0), // 总箱数
+  limitNum: integer('limit_num').notNull().default(0), // 限购，0不限
   weigh: integer('weigh').notNull().default(0),
   isRelease: smallint('is_release').notNull().default(1),
   status: smallint('status').notNull().default(0),
@@ -146,16 +203,73 @@ export const mhLimitedBox = pgTable('mh_limited_box', {
   limitedId: bigint('limited_id', { mode: 'number' }).notNull(),
   boxNum: integer('box_num').notNull().default(0),
   isFinish: smallint('is_finish').notNull().default(0),
+  firstData: text('first_data'), // JSON 首抽赏
+  lastData: text('last_data'), // JSON 末抽赏
+  globalData: text('global_data'), // JSON 全局赏
+  pressureData: text('pressure_data'), // JSON 压箱赏
+  updateTime: timestamp('update_time', { withTimezone: true }),
 }, t => [index('mh_limited_box_lid_idx').on(t.limitedId, t.isFinish)])
 
-// 现库 mh_limited_association 无 association_id 主键列，associationId 仅为兼容既有引用，待确认
+// 现库无独立 association_id，复合业务键作 ORM 主键
 export const mhLimitedAssociation = pgTable('mh_limited_association', {
-  associationId: bigint('association_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_limited_association_id_seq'::regclass)`),
   limitedId: bigint('limited_id', { mode: 'number' }).notNull(),
   limitedBoxId: bigint('limited_box_id', { mode: 'number' }).notNull(),
+  limitedPrizeId: bigint('limited_prize_id', { mode: 'number' }).notNull().default(0),
   num: integer('num').notNull().default(0),
   stock: integer('stock').notNull().default(0),
-}, t => [index('mh_limited_assoc_idx').on(t.limitedId, t.limitedBoxId)])
+}, t => [
+  primaryKey({ columns: [t.limitedId, t.limitedBoxId, t.limitedPrizeId], name: 'mh_limited_association_pkey' }),
+  index('mh_limited_assoc_idx').on(t.limitedId, t.limitedBoxId),
+])
+
+// 一番赏奖池模板
+export const mhLimitedPrize = pgTable('mh_limited_prize', {
+  limitedPrizeId: bigint('limited_prize_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_limited_prize_id_seq'::regclass)`),
+  limitedId: bigint('limited_id', { mode: 'number' }).notNull(),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull().default(0),
+  level: integer('level').notNull().default(0),
+  probability: integer('probability').notNull().default(0), // 千分位整数，展示时 /1000
+  num: integer('num').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+}, t => [index('mh_limited_prize_lid_idx').on(t.limitedId)])
+
+// 一番赏抽奖子单（现库无 prize_bag_id）
+export const mhLimitedOrder = pgTable('mh_limited_order', {
+  limitedOrderId: bigint('limited_order_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_limited_order_id_seq'::regclass)`),
+  orderId: bigint('order_id', { mode: 'number' }).notNull().default(0),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  nickname: varchar('nickname', { length: 64 }).notNull().default(''),
+  avatar: varchar('avatar', { length: 255 }).notNull().default(''),
+  limitedId: bigint('limited_id', { mode: 'number' }).notNull().default(0),
+  limitedBoxId: bigint('limited_box_id', { mode: 'number' }).notNull().default(0),
+  limitedPrizeId: bigint('limited_prize_id', { mode: 'number' }).notNull().default(0),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull().default(0),
+  level: integer('level').notNull().default(0),
+  specialType: smallint('special_type').notNull().default(0), // 特殊赏类型，普通抽为 0
+  sortNum: bigint('sort_num', { mode: 'number' }).notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+}, t => [index('mh_limited_order_box_idx').on(t.limitedBoxId, t.limitedOrderId)])
+
+// 玩法等级配置；animation_url 在 mh_boutique_winning_lottery_animation
+export const mhBoutique = pgTable('mh_boutique', {
+  boutiqueId: bigint('boutique_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_boutique_id_seq'::regclass)`),
+  levelCategoryKey: varchar('level_category_key', { length: 32 }).notNull().default(''),
+  levelCategoryValue: varchar('level_category_value', { length: 64 }).notNull().default(''),
+  levelKey: integer('level_key').notNull().default(0),
+  levelName: varchar('level_name', { length: 64 }).notNull().default(''),
+  levelIcon: varchar('level_icon', { length: 255 }).notNull().default(''),
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+}, t => [index('mh_boutique_key_idx').on(t.levelCategoryKey, t.levelKey)])
+
+// 等级开奖动画（按 boutique_id 关联，旧版随机取一条）
+export const mhBoutiqueWinningLotteryAnimation = pgTable('mh_boutique_winning_lottery_animation', {
+  boutiqueWinningLotteryAnimationId: bigint('boutique_winning_lottery_animation_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_boutique_winning_lottery_animation_id_seq'::regclass)`),
+  boutiqueId: bigint('boutique_id', { mode: 'number' }).notNull().default(0),
+  animationUrl: varchar('animation_url', { length: 255 }).notNull().default(''),
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+}, t => [index('mh_boutique_anim_bid_idx').on(t.boutiqueId)])
 
 export const mhKing = pgTable('mh_king', {
   kingId: bigint('king_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_king_id_seq'::regclass)`),

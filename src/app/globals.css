@@ -3,7 +3,7 @@
 
 /*
  * 首页样式：与 tw_user_frontend 的 rpx 设计稿保持一致。
- * --rpx 在 .hx-shell 上定义：750rpx 等于屏宽（最宽 480px），与 uni-app H5 的 rpx 换算规则相同。
+ * --rpx 在 .hx-shell 上定义：750rpx = 100vw，对齐 uni-app H5（不设 480 上限）。
  * 字体 OutfitMedium / YouSheBiaoTiHei 在原项目中未随 static 提供，这里只保留回退字体。
  */
 
@@ -34,15 +34,25 @@
   }
 }
 
+/* 对齐旧版 style/index.scss：全局隐藏滚动条 */
+::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+html {
+  scrollbar-width: none;
+}
+
 /* ---------- 页面外壳 ---------- */
 
 .hx-shell {
-  --rpx: calc(min(100vw, 480px) / 750);
+  --rpx: calc(100vw / 750);
   position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 480px;
   height: 100vh;
   height: 100dvh;
   margin: 0 auto;
@@ -1169,7 +1179,6 @@
   z-index: 9;
   width: calc(160 * var(--rpx));
   height: calc(160 * var(--rpx));
-  max-width: 480px;
   cursor: pointer;
 }
 
@@ -1230,7 +1239,6 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 480px;
   margin: 0 auto;
   background: #fff;
 }
@@ -1891,7 +1899,6 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 480px;
   height: 80vh;
   transform: translateX(-50%);
 }
@@ -2477,7 +2484,6 @@
 
 .hx-bag-filter-sheet {
   width: 100%;
-  max-width: 480px;
   background: #fff;
   border-radius: calc(32 * var(--rpx)) calc(32 * var(--rpx)) 0 0;
 }

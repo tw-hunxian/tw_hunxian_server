@@ -8,6 +8,7 @@ import { getFullPath, getSourceDomainName } from '@/lib/client/format'
 import { isMissingParam, readClientIp, readJsonBody } from '@/lib/client/request-body'
 import { verifySmsCode } from '@/lib/client/sms'
 import { findUserByPhone, generateRandomCode, inspectUniqueUserCode, isPhoneAllowed } from '@/lib/client/user'
+import { logApiError } from '@/lib/common/api-error-log'
 import { fail, ok } from '@/lib/response'
 
 export const dynamic = 'force-dynamic'
@@ -99,8 +100,7 @@ export async function POST(request: Request) {
     }, '登入成功')
   }
   catch (error) {
-    // 临时调试：打印被吞掉的真实异常（如 SQL 列名不存在），定位后可删除
-    console.error('[smsLogin] 未捕获异常', error)
+    await logApiError({ route: '/api/client/smsLogin', error })
     return fail('系統繁忙,請稍後重試')
   }
 }
