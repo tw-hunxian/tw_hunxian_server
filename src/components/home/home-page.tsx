@@ -1,0 +1,372 @@
+'use client'
+
+import type { ApiResult } from '@/lib/response'
+import type { BannerItem, BoxItem, CategoryTab, DanmuItem, RollHome, SortValue } from '@/types/home'
+import type { UIEvent } from 'react'
+import { useRouter } from 'next/navigation'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { fetchUserInfo, getStoredToken, LoginModal } from '@/components/auth/login-modal'
+import { COIN_UNIT, diyFirstClassTab, firstClassTabs } from '@/lib/home-mock'
+import { AdPopup } from './ad-popup'
+import { BottomTabbar } from './bottom-tabbar'
+import { BoxCard } from './box-card'
+import { Danmaku } from './danmaku'
+import { FirstClassTabs, SecondClassBar } from './category-tabs'
+import { MediaSwiper } from './media-swiper'
+import { PwaBanner } from './pwa-banner'
+import { RollBanner } from './roll-banner'
+import { SearchPopup } from './search-popup'
+import { TopBar } from './top-bar'
+import { WelfareFab } from './welfare-fab'
+
+const ALL_CATEGORY: CategoryTab = { category_id: 0, name: '全部' } // 与原 home.vue getCategoryList 头部插入「全部」一致
+
+const PLAY_LIST_ENDPOINT: Record<number, string> = {
+  1: '/api/client/boundless/lists',
+  2: '/api/client/limited/lists',
+  3: '/api/client/stages/lists',
+  4: '/api/client/casing/lists',
+  6: '/api/client/king/lists',
+  7: '/api/client/touch/lists',
+}
+
+interface PlayListResp {
+  list: BoxItem[]
+  total: number
+}
+
+// 对应 initConfig 接口中首页需要的字段（其余字段暂未用到）
+interface InitConfig {
+  kefu: string
+  kefu_time: string
+  integral_name: string
+}
+
+// 玩法列表查询参数：与旧版 getBoxList 一致，排序仅支持按价格
+function buildBoxQuery(page: number, categoryId: number, sort: SortValue): string {
+  const query = new URLSearchParams({ page: String(page), page_size: '20', channel: '16' })
+  if (categoryId > 0)
+    query.set('category_id', String(categoryId))
+  if (sort !== 'default') {
+    query.set('sort_field', 'price')
+    query.set('sort_value', sort)
+  }
+  return query.toString()
+}
+
+// 未读消息数，带 token 才会返回真实数量
+function fetchUnreadCount(token: string): Promise<number> {
+  return fetchClientApi<{ unread_count: number }>(
+    '/api/client/global/unreadMsgCount',
+    token ? { Authorization: `Bearer ${token}` } : undefined,
+  ).then(data => data?.unread_count ?? 0)
+}
+
+async function fetchClientApi<T>(path: string, headers?: Record<string, string>): Promise<T | null> {
+  try {
+    const res = await fetch(path, { cache: 'no-store', headers })
+    const body = (await res.json()) as ApiResult<T>
+    return body.code === 0 ? body.data : null
+  }
+  catch {
+    return null
+  }
+}
+
+// 与原 home.vue getHighLevelRecords 一致：不足 5 条时循环补齐到 5 条
+function padDanmuList(list: DanmuItem[]): DanmuItem[] {
+  const targetLength = 5
+  if (list.length === 0 || list.length >= targetLength) return list
+  const originalLength = list.length
+  let next = list
+  while (next.length < targetLength) {
+    next = next.concat(list.slice(0, originalLength))
+  }
+  return next.slice(0, targetLength)
+}
+
+export function HomePage() {
+  const router = useRouter()
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [vipLevel, setVipLevel] = useState(0)
+  // 一级玩法切换中：对应旧版 handleFirstClassClick 的「請稍候」loading，分类返回后关闭
+  const [firstSwitchPending, setFirstSwitchPending] = useState(false)
+  const [firstIndex, setFirstIndex] = useState(0)
+  const [secondIndex, setSecondIndex] = useState(0)
+  const [sort, setSort] = useState<SortValue>('default')
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
+  const [banners, setBanners] = useState<BannerItem[]>([])
+  const [danmu, setDanmu] = useState<DanmuItem[]>([])
+  const [roll, setRoll] = useState<RollHome | null>(null)
+  const [categoryState, setCategoryState] = useState<{ pid: number, list: CategoryTab[] }>({ pid: -1, list: [] })
+  const [boxes, setBoxes] = useState<BoxItem[]>([])
+  const [boxLoading, setBoxLoading] = useState(false)
+  const [boxPage, setBoxPage] = useState(1)
+  const [boxTotal, setBoxTotal] = useState(0)
+  const [boxLoadingMore, setBoxLoadingMore] = useState(false)
+  const [loginOpen, setLoginOpen] = useState(false)
+  // 平台币单位、客服信息来自 initConfig；接口返回前使用默认占位
+  const [coinUnit, setCoinUnit] = useState(COIN_UNIT)
+  const [kefu, setKefu] = useState('')
+  const [kefuTime, setKefuTime] = useState('')
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const stickyRef = useRef<HTMLDivElement>(null)
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // 列表请求序号：切换分类/排序后递增，丢弃过期请求的结果
+  const boxSeq = useRef(0)
+  // 分页请求进行中标记，用 ref 防止滚动事件连续触发重复请求
+  const loadingMoreRef = useRef(false)
+
+  // 对应旧版 syncFirstClassTabs：VIP（vip_level>0）才显示 DIY，插在对对碰之后
+  const displayFirstTabs = useMemo(() => {
+    if (vipLevel <= 0) return firstClassTabs
+    const tabs = [...firstClassTabs]
+    const insertAt = tabs.findIndex(item => item.pid === 7)
+    // 去掉 skipActive，让点击能回调到 handleFirstChange 做 VIP 等级校验
+    tabs.splice(insertAt >= 0 ? insertAt + 1 : tabs.length, 0, { ...diyFirstClassTab, skipActive: false })
+    return tabs
+  }, [vipLevel])
+
+  const firstTab = displayFirstTabs[firstIndex] ?? firstClassTabs[0]
+  const pid = firstTab.pid
+  const subTabs = useMemo(
+    () => [ALL_CATEGORY, ...(categoryState.pid === pid ? categoryState.list : [])],
+    [categoryState, pid],
+  )
+  const categoryId = subTabs[secondIndex]?.category_id ?? 0
+
+  useEffect(() => {
+    // 未读数需要带 token；未登录时接口返回 0
+    const token = getStoredToken()
+    fetchClientApi<{ unread_count: number }>(
+      '/api/client/global/unreadMsgCount',
+      token ? { Authorization: `Bearer ${token}` } : undefined,
+    ).then(data => setUnreadCount(data?.unread_count ?? 0))
+
+    // 用户 vip_level 决定是否显示 DIY 入口；未登录或获取失败按非 VIP 处理
+    if (token) {
+      fetchUserInfo(token)
+        .then(user => setVipLevel(user?.vip_level ?? 0))
+        .catch(() => setVipLevel(0))
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchClientApi<{ list: BannerItem[] }>('/api/client/global/bannerList?position_id=1&channel=16')
+      .then(data => setBanners(data?.list ?? []))
+    fetchClientApi<{ list: DanmuItem[] }>('/api/client/prizeRecord/getHighLevelRecords?page=1&page_size=20')
+      .then(data => setDanmu(padDanmuList(data?.list ?? [])))
+    fetchClientApi<RollHome>('/api/client/roll/getHomeRoll?top_num=20')
+      .then(data => setRoll(data))
+  }, [])
+
+  // 全局配置：客服二维码、在线时间、平台币单位（与旧版 configStore.initConfig 一致）
+  useEffect(() => {
+    const token = getStoredToken()
+    fetchClientApi<InitConfig>(
+      '/api/client/global/initConfig',
+      token ? { Authorization: `Bearer ${token}` } : undefined,
+    ).then((data) => {
+      if (!data)
+        return
+      setKefu(data.kefu)
+      setKefuTime(data.kefu_time)
+      setCoinUnit(data.integral_name || COIN_UNIT)
+    })
+  }, [])
+
+  useEffect(() => {
+    let ignore = false
+    fetchClientApi<CategoryTab[]>(`/api/client/global/categoryList?pid=${pid}`).then((data) => {
+      if (!ignore) setCategoryState({ pid, list: data ?? [] })
+    })
+    return () => { ignore = true }
+  }, [pid])
+
+  // 分类列表已是当前一级玩法的数据时关闭「請稍候」
+  useEffect(() => {
+    if (firstSwitchPending && categoryState.pid === pid) setFirstSwitchPending(false)
+  }, [firstSwitchPending, categoryState.pid, pid])
+
+  // 切换一级/二级分类或排序时重新加载第一页；序号递增后旧请求的结果会被丢弃
+  useEffect(() => {
+    const seq = ++boxSeq.current
+    loadingMoreRef.current = false
+    setBoxLoadingMore(false)
+    const endpoint = PLAY_LIST_ENDPOINT[pid]
+    if (!endpoint) return
+    setBoxLoading(true)
+    setBoxPage(1)
+    fetchClientApi<PlayListResp>(`${endpoint}?${buildBoxQuery(1, categoryId, sort)}`).then((data) => {
+      if (seq !== boxSeq.current) return
+      setBoxes(data?.list ?? [])
+      setBoxTotal(data?.total ?? 0)
+      setBoxLoading(false)
+    })
+  }, [pid, categoryId, sort])
+
+  // 滚动到底部加载下一页；已加载条数达到 total 或请求进行中时不重复请求
+  function loadMoreBoxes() {
+    const endpoint = PLAY_LIST_ENDPOINT[pid]
+    if (!endpoint || boxLoading || loadingMoreRef.current || boxes.length === 0 || boxes.length >= boxTotal)
+      return
+    const seq = boxSeq.current
+    const nextPage = boxPage + 1
+    loadingMoreRef.current = true
+    setBoxLoadingMore(true)
+    fetchClientApi<PlayListResp>(`${endpoint}?${buildBoxQuery(nextPage, categoryId, sort)}`).then((data) => {
+      if (seq !== boxSeq.current) return
+      const list = data?.list ?? []
+      setBoxes(prev => [...prev, ...list])
+      setBoxPage(nextPage)
+      // 后端返回空页时把 total 视为已加载完，避免滚动时反复请求
+      if (list.length === 0) setBoxTotal(0)
+      loadingMoreRef.current = false
+      setBoxLoadingMore(false)
+    })
+  }
+
+  function handleListScroll(e: UIEvent<HTMLDivElement>) {
+    const el = e.currentTarget
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120)
+      loadMoreBoxes()
+  }
+
+  const leftList = boxes.filter((_, index) => index % 2 === 0)
+  const rightList = boxes.filter((_, index) => index % 2 !== 0)
+
+  function jumpToList() {
+    const scroll = scrollRef.current
+    const sticky = stickyRef.current
+    if (!scroll || !sticky) return
+    scroll.scrollTo({ top: sticky.offsetTop, behavior: 'smooth' })
+  }
+
+  function showToast(message: string) {
+    setToast(message)
+    if (toastTimer.current) clearTimeout(toastTimer.current)
+    toastTimer.current = setTimeout(() => setToast(null), 1500)
+  }
+
+  function handleFirstChange(index: number) {
+    // DIY 不切换高亮，只做校验；与旧版 handleFirstClassClick 的 pid===0 分支一致
+    if (displayFirstTabs[index]?.pid === 0) {
+      if (vipLevel < 2) showToast('VIP2及以上用戶才能購買')
+      else showToast('DIY 玩法頁尚未接入')
+      return
+    }
+    setFirstIndex(index)
+    setFirstSwitchPending(true)
+    setSecondIndex(0)
+    jumpToList()
+  }
+
+  function handleSecondChange(index: number) {
+    setSecondIndex(index)
+    jumpToList()
+  }
+
+  function handleSortChange(value: SortValue) {
+    setSort(value)
+    jumpToList()
+  }
+
+  // 赏品详情、福利房、活动页尚未迁移到 (web)，点击先给提示，待页面迁移后再接跳转
+  function handleBoxClick() {
+    showToast('賞品詳情頁尚未接入')
+  }
+
+  return (
+    <div className="hx-shell">
+      <TopBar unreadCount={unreadCount} onSearchOpen={() => setSearchOpen(true)} onNoticeOpen={() => router.push('/notice')} />
+
+      <div className="hx-scroll" ref={scrollRef} onScroll={handleListScroll}>
+        <div className={`hx-swiper-wrap ${roll ? 'hx-swiper-wrap--roll' : 'hx-swiper-wrap--plain'}`}>
+          <MediaSwiper list={banners} onClick={() => showToast('活動頁面尚未接入')} />
+          <div className="hx-danmu-layer">
+            <Danmaku items={danmu} />
+          </div>
+        </div>
+
+        {roll && <RollBanner roll={roll} unit={coinUnit} onClick={() => showToast('福利房尚未接入')} />}
+
+        <div className="hx-stickyline" ref={stickyRef}>
+          {!roll && <div className="hx-stickyline-bg" />}
+
+          <div className="hx-first-section">
+            <FirstClassTabs tabs={displayFirstTabs} active={firstIndex} onChange={handleFirstChange} />
+          </div>
+
+          <div className="hx-box-list">
+            <SecondClassBar
+              tabs={subTabs}
+              active={secondIndex}
+              sort={sort}
+              onChange={handleSecondChange}
+              onSortChange={handleSortChange}
+            />
+
+            <div className="hx-list">
+              <div className="hx-content">
+                <div className="hx-col">
+                  {leftList.map(item => (
+                    <BoxCard key={item.id} item={item} unit={coinUnit} onClick={handleBoxClick} />
+                  ))}
+                </div>
+                <div className="hx-col">
+                  {rightList.map(item => (
+                    <BoxCard key={item.id} item={item} unit={coinUnit} onClick={handleBoxClick} />
+                  ))}
+                </div>
+              </div>
+
+              {!boxLoading && boxes.length === 0 && (
+                <div className="hx-empty">
+                  <img src="/static/images/custom-empty.png" alt="" />
+                  <div>暫無數據</div>
+                </div>
+              )}
+              {boxLoadingMore && <div className="hx-loadmore">加載中</div>}
+              {!boxLoading && !boxLoadingMore && boxes.length > 0 && boxes.length >= boxTotal && (
+                <div className="hx-loadmore">已全部加載</div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <BottomTabbar active="home" />
+      <WelfareFab kefu={kefu} kefuTime={kefuTime} />
+      <PwaBanner />
+
+      <SearchPopup
+        open={searchOpen}
+        unit={coinUnit}
+        onClose={() => setSearchOpen(false)}
+        onToast={showToast}
+        onBoxClick={handleBoxClick}
+      />
+
+      <AdPopup
+        onNeedLogin={() => setLoginOpen(true)}
+        onToast={showToast}
+        onDone={() => handleFirstChange(0)}
+      />
+
+      <LoginModal
+        open={loginOpen}
+        onClose={() => setLoginOpen(false)}
+        onLoggedIn={(user) => {
+          setLoginOpen(false)
+          setVipLevel(user.vip_level)
+          // 登录后刷新未读数与 DIY 入口（与旧版 settingStore 监听登录状态一致）
+          fetchUnreadCount(getStoredToken()).then(setUnreadCount)
+        }}
+      />
+
+      {firstSwitchPending && <div className="hx-toast">請稍候</div>}
+      {toast && <div className="hx-toast">{toast}</div>}
+    </div>
+  )
+}

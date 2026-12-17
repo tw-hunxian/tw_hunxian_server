@@ -1,0 +1,285 @@
+import { sql } from 'drizzle-orm'
+import { bigint, index, integer, numeric, pgTable, smallint, text, timestamp, uniqueIndex, varchar } from 'drizzle-orm/pg-core'
+
+// 按 tw_backend 的 MySQL mh_* 表结构转为 PostgreSQL（Neon + Drizzle）。
+// 主键统一 bigint + 独立 sequence；无库级外键。
+// 物理列名与 Neon 现库保持一致（下划线命名，与 MySQL 同名）；TS 属性名仍用驼峰，供业务代码引用。
+
+export const mhConfig = pgTable('mh_config', {
+  configId: bigint('config_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_config_id_seq'::regclass)`),
+  name: varchar('name', { length: 64 }).notNull(),
+  value: text('value').notNull().default(''),
+}, t => [index('mh_config_name_idx').on(t.name)])
+
+export const mhBanner = pgTable('mh_banner', {
+  bannerId: bigint('banner_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_banner_id_seq'::regclass)`),
+  positionId: integer('position_id').notNull().default(1),
+  title: varchar('title', { length: 64 }).notNull().default(''),
+  coverPic: varchar('cover_pic', { length: 255 }).notNull().default(''),
+  attrType: smallint('attr_type').notNull().default(0),
+  attrValue: varchar('attr_value', { length: 255 }).notNull().default(''),
+  channel: integer('channel').notNull().default(63),
+  weigh: integer('weigh').notNull().default(0),
+  isRelease: smallint('is_release').notNull().default(1),
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+}, t => [index('mh_banner_pos_idx').on(t.positionId, t.isRelease, t.weigh)])
+
+export const mhCategory = pgTable('mh_category', {
+  categoryId: bigint('category_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_category_id_seq'::regclass)`),
+  pid: smallint('pid').notNull().default(0), // 所属玩法编号，与旧库 mh_category.pid 一致，按值精确筛选
+  name: varchar('name', { length: 32 }).notNull().default(''),
+  icon: varchar('icon', { length: 255 }).notNull().default(''),
+  weigh: integer('weigh').notNull().default(0),
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+}, t => [index('mh_category_pid_idx').on(t.pid, t.status, t.weigh)])
+
+// 文章表：用户协议（articleId=1）、隐私政策（articleId=2）等
+export const mhArticle = pgTable('mh_article', {
+  articleId: bigint('article_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_article_id_seq'::regclass)`),
+  title: varchar('title', { length: 255 }).notNull().default(''),
+  content: text('content').notNull().default(''),
+  weigh: integer('weigh').notNull().default(0),
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+export const mhUser = pgTable('mh_user', {
+  uid: bigint('uid', { mode: 'number' }).primaryKey().default(sql`nextval('mh_user_uid_seq'::regclass)`),
+  code: varchar('code', { length: 16 }).notNull().default(''), // 对外展示 ID，唯一
+  inviteCode: varchar('invite_code', { length: 16 }).notNull().default(''), // 邀请码，唯一
+  pid: bigint('pid', { mode: 'number' }).notNull().default(0), // 邀请人 uid，0 表示无
+  phone: varchar('phone', { length: 32 }).notNull().default(''),
+  areaCode: varchar('area_code', { length: 8 }).notNull().default(''), // 886 台湾 / 852 香港
+  nickname: varchar('nickname', { length: 64 }).notNull().default(''),
+  avatar: varchar('avatar', { length: 255 }).notNull().default(''),
+  vipLevel: integer('vip_level').notNull().default(0),
+  integral: bigint('integral', { mode: 'number' }).notNull().default(0), // 余额，单位分
+  points: bigint('points', { mode: 'number' }).notNull().default(0), // 积分，单位分
+  gameCoin: bigint('game_coin', { mode: 'number' }).notNull().default(0), // 游戏币，单位分
+  soulCoins: bigint('soul_coins', { mode: 'number' }).notNull().default(0), // 灵魂币，单位分
+  userIdentity: smallint('user_identity').notNull().default(0),
+  lastLoginIp: varchar('last_login_ip', { length: 64 }).notNull().default(''),
+  ipAttribution: varchar('ip_attribution', { length: 64 }).notNull().default(''),
+  gclid: varchar('gclid', { length: 255 }).notNull().default(''),
+  gclidCreateTime: timestamp('gclid_create_time', { withTimezone: true }),
+  firstExpenditureTime: timestamp('first_expenditure_time', { withTimezone: true }), // 首次消费时间，用于判断新用户
+  status: smallint('status').notNull().default(0), // 0正常 1禁用，与旧库 UserModel::STATUS_NORMAL 一致
+  createTime: timestamp('create_time', { withTimezone: true }),
+}, t => [
+  index('mh_user_phone_idx').on(t.phone),
+  uniqueIndex('mh_user_code_uidx').on(t.code),
+  uniqueIndex('mh_user_invite_code_uidx').on(t.inviteCode),
+])
+
+// 现库 mh_blacklist 无自增主键，主键语义为 phone（与旧库 BlacklistModel::primaryKey 一致）
+export const mhBlacklist = pgTable('mh_blacklist', {
+  phone: varchar('phone', { length: 32 }).notNull().default(''),
+  createTime: timestamp('create_time', { withTimezone: true }),
+}, t => [index('mh_blacklist_phone_idx').on(t.phone)])
+
+export const mhGoods = pgTable('mh_goods', {
+  goodsId: bigint('goods_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_goods_id_seq'::regclass)`),
+  name: varchar('name', { length: 128 }).notNull().default(''),
+  coverPic: varchar('cover_pic', { length: 255 }).notNull().default(''),
+  price: bigint('price', { mode: 'number' }).notNull().default(0), // 分
+  costPrice: bigint('cost_price', { mode: 'number' }).notNull().default(0), // 分
+  recoveryPrice: bigint('recovery_price', { mode: 'number' }).notNull().default(0), // 分
+  isPresale: smallint('is_presale').notNull().default(0), // 0否 1是
+  status: smallint('status').notNull().default(0),
+})
+
+export const mhRoll = pgTable('mh_roll', {
+  rollId: bigint('roll_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_roll_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  title: varchar('title', { length: 64 }).notNull().default(''),
+  coverPic: varchar('cover_pic', { length: 255 }).notNull().default(''),
+  startTime: timestamp('start_time', { withTimezone: true }),
+  endTime: timestamp('end_time', { withTimezone: true }),
+  attrType: smallint('attr_type').notNull().default(1),
+  isOfficial: smallint('is_official').notNull().default(0),
+  isHome: smallint('is_home').notNull().default(0),
+  isOpen: smallint('is_open').notNull().default(0),
+  isRelease: smallint('is_release').notNull().default(1),
+  isReject: smallint('is_reject').notNull().default(1),
+  status: smallint('status').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+}, t => [index('mh_roll_home_idx').on(t.isHome, t.isOpen, t.isRelease, t.isReject, t.status)])
+
+export const mhRollPrize = pgTable('mh_roll_prize', {
+  rollPrizeId: bigint('roll_prize_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_roll_prize_id_seq'::regclass)`),
+  rollId: bigint('roll_id', { mode: 'number' }).notNull(),
+  attrType: smallint('attr_type').notNull().default(1), // 1商品
+  attrValue: bigint('attr_value', { mode: 'number' }).notNull().default(0),
+  num: integer('num').notNull().default(1),
+}, t => [index('mh_roll_prize_roll_idx').on(t.rollId, t.attrType)])
+
+// 6 大玩法主表（字段对齐 tw_backend 对应 Model::getAll）
+export const mhLimited = pgTable('mh_limited', {
+  limitedId: bigint('limited_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_limited_id_seq'::regclass)`),
+  categoryId: bigint('category_id', { mode: 'number' }).notNull().default(0),
+  name: varchar('name', { length: 128 }).notNull().default(''),
+  coverPic: varchar('cover_pic', { length: 255 }).notNull().default(''),
+  bigPic: varchar('big_pic', { length: 255 }).notNull().default(''),
+  price: bigint('price', { mode: 'number' }).notNull().default(0), // 分
+  vipLevel: integer('vip_level').notNull().default(0),
+  discountsRate: numeric('discounts_rate', { precision: 4, scale: 2, mode: 'number' }).notNull().default(0),
+  newUser: smallint('new_user').notNull().default(0),
+  hotValue: integer('hot_value').notNull().default(0),
+  tagText: varchar('tag_text', { length: 32 }).notNull().default(''),
+  tagColor: varchar('tag_color', { length: 16 }).notNull().default(''),
+  tagBgColor: varchar('tag_bg_color', { length: 16 }).notNull().default(''),
+  channel: smallint('channel').notNull().default(63), // 可见平台位掩码，63 全部，与旧库 channel & ? > 0 一致
+  weigh: integer('weigh').notNull().default(0),
+  isRelease: smallint('is_release').notNull().default(1),
+  status: smallint('status').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+}, t => [index('mh_limited_list_idx').on(t.isRelease, t.status, t.categoryId, t.weigh)])
+
+// 现库 mh_limited_box 无 status 列（旧 PHP 也不用 status 软删，删除为物理删除），已移除
+// box_num 与旧 PHP 一致，表示箱子序号，用于“进行中箱子”的排序
+export const mhLimitedBox = pgTable('mh_limited_box', {
+  limitedBoxId: bigint('limited_box_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_limited_box_id_seq'::regclass)`),
+  limitedId: bigint('limited_id', { mode: 'number' }).notNull(),
+  boxNum: integer('box_num').notNull().default(0),
+  isFinish: smallint('is_finish').notNull().default(0),
+}, t => [index('mh_limited_box_lid_idx').on(t.limitedId, t.isFinish)])
+
+// 现库 mh_limited_association 无 association_id 主键列，associationId 仅为兼容既有引用，待确认
+export const mhLimitedAssociation = pgTable('mh_limited_association', {
+  associationId: bigint('association_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_limited_association_id_seq'::regclass)`),
+  limitedId: bigint('limited_id', { mode: 'number' }).notNull(),
+  limitedBoxId: bigint('limited_box_id', { mode: 'number' }).notNull(),
+  num: integer('num').notNull().default(0),
+  stock: integer('stock').notNull().default(0),
+}, t => [index('mh_limited_assoc_idx').on(t.limitedId, t.limitedBoxId)])
+
+export const mhKing = pgTable('mh_king', {
+  kingId: bigint('king_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_king_id_seq'::regclass)`),
+  categoryId: bigint('category_id', { mode: 'number' }).notNull().default(0),
+  name: varchar('name', { length: 128 }).notNull().default(''),
+  coverPic: varchar('cover_pic', { length: 255 }).notNull().default(''),
+  bigPic: varchar('big_pic', { length: 255 }).notNull().default(''),
+  price: bigint('price', { mode: 'number' }).notNull().default(0),
+  vipLevel: integer('vip_level').notNull().default(0),
+  discountsRate: numeric('discounts_rate', { precision: 4, scale: 2, mode: 'number' }).notNull().default(0),
+  newUser: smallint('new_user').notNull().default(0),
+  hotValue: integer('hot_value').notNull().default(0),
+  tagText: varchar('tag_text', { length: 32 }).notNull().default(''),
+  tagColor: varchar('tag_color', { length: 16 }).notNull().default(''),
+  tagBgColor: varchar('tag_bg_color', { length: 16 }).notNull().default(''),
+  channel: integer('channel').notNull().default(31),
+  weigh: integer('weigh').notNull().default(0),
+  isRelease: smallint('is_release').notNull().default(1),
+  status: smallint('status').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+}, t => [index('mh_king_list_idx').on(t.isRelease, t.status, t.categoryId, t.weigh)])
+
+export const mhBoundless = pgTable('mh_boundless', {
+  boundlessId: bigint('boundless_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_boundless_id_seq'::regclass)`),
+  categoryId: bigint('category_id', { mode: 'number' }).notNull().default(0),
+  name: varchar('name', { length: 128 }).notNull().default(''),
+  coverPic: varchar('cover_pic', { length: 255 }).notNull().default(''),
+  bigPic: varchar('big_pic', { length: 255 }).notNull().default(''),
+  price: bigint('price', { mode: 'number' }).notNull().default(0),
+  vipLevel: integer('vip_level').notNull().default(0),
+  discountsRate: numeric('discounts_rate', { precision: 4, scale: 2, mode: 'number' }).notNull().default(0),
+  newUser: smallint('new_user').notNull().default(0),
+  hotValue: integer('hot_value').notNull().default(0),
+  tagText: varchar('tag_text', { length: 32 }).notNull().default(''),
+  tagColor: varchar('tag_color', { length: 16 }).notNull().default(''),
+  tagBgColor: varchar('tag_bg_color', { length: 16 }).notNull().default(''),
+  channel: integer('channel').notNull().default(31),
+  weigh: integer('weigh').notNull().default(0),
+  isRelease: smallint('is_release').notNull().default(1),
+  status: smallint('status').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+}, t => [index('mh_boundless_list_idx').on(t.isRelease, t.status, t.categoryId, t.weigh)])
+
+// 现库 mh_stages 无 big_pic、discounts_rate 列，这两个属性仅为兼容既有引用，查询到会报错，待确认
+export const mhStages = pgTable('mh_stages', {
+  stagesId: bigint('stages_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_stages_id_seq'::regclass)`),
+  categoryId: bigint('category_id', { mode: 'number' }).notNull().default(0),
+  name: varchar('name', { length: 128 }).notNull().default(''),
+  coverPic: varchar('cover_pic', { length: 255 }).notNull().default(''),
+  bigPic: varchar('big_pic', { length: 255 }).notNull().default(''),
+  price: bigint('price', { mode: 'number' }).notNull().default(0),
+  vipLevel: integer('vip_level').notNull().default(0),
+  discountsRate: numeric('discounts_rate', { precision: 4, scale: 2, mode: 'number' }).notNull().default(0),
+  newUser: smallint('new_user').notNull().default(0),
+  hotValue: integer('hot_value').notNull().default(0),
+  tagText: varchar('tag_text', { length: 32 }).notNull().default(''),
+  tagColor: varchar('tag_color', { length: 16 }).notNull().default(''),
+  tagBgColor: varchar('tag_bg_color', { length: 16 }).notNull().default(''),
+  channel: smallint('channel').notNull().default(63), // 可见平台位掩码，63 全部，与旧库 channel & ? > 0 一致
+  weigh: integer('weigh').notNull().default(0),
+  isRelease: smallint('is_release').notNull().default(1),
+  status: smallint('status').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+}, t => [index('mh_stages_list_idx').on(t.isRelease, t.status, t.categoryId, t.weigh)])
+
+export const mhCasing = pgTable('mh_casing', {
+  casingId: bigint('casing_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_casing_id_seq'::regclass)`),
+  categoryId: bigint('category_id', { mode: 'number' }).notNull().default(0),
+  name: varchar('name', { length: 128 }).notNull().default(''),
+  coverPic: varchar('cover_pic', { length: 255 }).notNull().default(''),
+  bigPic: varchar('big_pic', { length: 255 }).notNull().default(''),
+  price: bigint('price', { mode: 'number' }).notNull().default(0),
+  vipLevel: integer('vip_level').notNull().default(0),
+  discountsRate: numeric('discounts_rate', { precision: 4, scale: 2, mode: 'number' }).notNull().default(0),
+  newUser: smallint('new_user').notNull().default(0),
+  hotValue: integer('hot_value').notNull().default(0),
+  tagText: varchar('tag_text', { length: 32 }).notNull().default(''),
+  tagColor: varchar('tag_color', { length: 16 }).notNull().default(''),
+  tagBgColor: varchar('tag_bg_color', { length: 16 }).notNull().default(''),
+  channel: smallint('channel').notNull().default(63), // 可见平台位掩码，63 全部，与旧库 channel & ? > 0 一致
+  weigh: integer('weigh').notNull().default(0),
+  isRelease: smallint('is_release').notNull().default(1),
+  status: smallint('status').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+}, t => [index('mh_casing_list_idx').on(t.isRelease, t.status, t.categoryId, t.weigh)])
+
+export const mhTouch = pgTable('mh_touch', {
+  touchId: bigint('touch_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_touch_id_seq'::regclass)`),
+  categoryId: bigint('category_id', { mode: 'number' }).notNull().default(0),
+  name: varchar('name', { length: 128 }).notNull().default(''),
+  coverPic: varchar('cover_pic', { length: 255 }).notNull().default(''),
+  bigPic: varchar('big_pic', { length: 255 }).notNull().default(''),
+  price: bigint('price', { mode: 'number' }).notNull().default(0),
+  vipLevel: integer('vip_level').notNull().default(0),
+  discountsRate: numeric('discounts_rate', { precision: 4, scale: 2, mode: 'number' }).notNull().default(0),
+  newUser: smallint('new_user').notNull().default(0),
+  hotValue: integer('hot_value').notNull().default(0),
+  tagText: varchar('tag_text', { length: 32 }).notNull().default(''),
+  tagColor: varchar('tag_color', { length: 16 }).notNull().default(''),
+  tagBgColor: varchar('tag_bg_color', { length: 16 }).notNull().default(''),
+  channel: integer('channel').notNull().default(31),
+  weigh: integer('weigh').notNull().default(0),
+  isRelease: smallint('is_release').notNull().default(1),
+  status: smallint('status').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+}, t => [index('mh_touch_list_idx').on(t.isRelease, t.status, t.categoryId, t.weigh)])
+
+// 消息/广播表：is_all=true 为平台全员消息，否则只发给 to_uid；is_release=false 为下架
+export const mhMessage = pgTable('mh_message', {
+  messageId: bigint('message_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_message_message_id_seq'::regclass)`),
+  title: varchar('title').notNull().default(''),
+  content: text('content').notNull().default(''), // 富文本 HTML
+  isRelease: smallint('is_release'), // 1上架 0下架，现库可为 NULL，查询按 1 过滤
+  toUid: bigint('to_uid', { mode: 'number' }).notNull().default(0),
+  isAll: smallint('is_all').notNull().default(0), // 1平台全员消息，0指定用户
+  weigh: bigint('weigh', { mode: 'number' }).default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+// 消息已读记录：一条记录表示 uid 已读 message_id，无记录即未读
+export const mhMessageUserLookRecord = pgTable('mh_message_user_look_record', {
+  messageUserLookRecordId: bigint('message_user_look_record_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_message_user_look_record_message_user_look_record_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  messageId: bigint('message_id', { mode: 'number' }).notNull(),
+  createTime: timestamp('create_time', { withTimezone: true }),
+})

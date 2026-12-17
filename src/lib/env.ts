@@ -1,0 +1,30 @@
+import 'server-only'
+
+/**
+ * 服务端环境变量统一读取入口。
+ * 业务代码不直接散落 process.env，缺失必需配置时在这里集中报错，便于排查。
+ * 注意：这里读取的变量只能在服务端使用，不要带到客户端组件里。
+ */
+
+function requireEnv(name: string): string {
+  const value = process.env[name]?.trim()
+  if (!value) {
+    throw new Error(`缺少环境变量 ${name}，请在 .env.local 中配置`)
+  }
+  return value
+}
+
+/** Neon Postgres 连接串，仅数据库模块使用 */
+export function getDatabaseUrl(): string {
+  return requireEnv('DATABASE_URL')
+}
+
+/** 登录态 / Token 签名密钥，后续鉴权模块使用 */
+export function getAuthSecret(): string {
+  return requireEnv('AUTH_SECRET')
+}
+
+/** 对外访问地址，未配置时回退到本地默认值 */
+export function getAppUrl(): string {
+  return process.env.NEXT_PUBLIC_APP_URL?.trim() || 'http://localhost:3004'
+}
