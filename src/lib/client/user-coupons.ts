@@ -1,7 +1,7 @@
 import 'server-only'
 import { and, desc, eq, lte, sql } from 'drizzle-orm'
 import { db } from '@/db'
-import { mhCoupon, mhKing, mhLimited, mhUserCoupons } from '@/db/schema'
+import { mhBoundless, mhCoupon, mhKing, mhLimited, mhUserCoupons } from '@/db/schema'
 import { fenToYuan } from '@/lib/client/format'
 import { getHongKongNow } from '@/lib/common/hong-kong-time'
 
@@ -55,9 +55,18 @@ function couponUsableForPlay(
 
 async function resolvePlayPrice(sourceId: number, id: number, num: number): Promise<{
   priceFen: number
-  banField: 'ban_limited_ids' | 'ban_king_ids' | null
+  banField: 'ban_boundless_ids' | 'ban_limited_ids' | 'ban_king_ids' | null
 }> {
-  // source_id 对齐旧 usableCoupons：2一番 8魔王（本批先支持这两类）
+  // source_id 对齐旧 usableCoupons：1无限 2一番 8魔王
+  if (sourceId === 1) {
+    const [row] = await db
+      .select({ price: mhBoundless.price, discountsRate: mhBoundless.discountsRate })
+      .from(mhBoundless)
+      .where(eq(mhBoundless.boundlessId, id))
+      .limit(1)
+    if (!row || Number(row.discountsRate ?? 0) > 0) return { priceFen: 0, banField: 'ban_boundless_ids' }
+    return { priceFen: Number(row.price) * num, banField: 'ban_boundless_ids' }
+  }
   if (sourceId === 2) {
     const [row] = await db
       .select({ price: mhLimited.price, discountsRate: mhLimited.discountsRate })
@@ -107,6 +116,7 @@ export async function listUsableCoupons(args: {
       expireTime: mhUserCoupons.expireTime,
       status: mhUserCoupons.status,
       usableMode: mhCoupon.usableMode,
+      banBoundlessIds: mhCoupon.banBoundlessIds,
       banLimitedIds: mhCoupon.banLimitedIds,
       banKingIds: mhCoupon.banKingIds,
     })
@@ -121,7 +131,11 @@ export async function listUsableCoupons(args: {
     .orderBy(desc(mhUserCoupons.userCouponId))
 
   const filtered = rows.filter((row) => {
-    const banRaw = banField === 'ban_king_ids' ? row.banKingIds : row.banLimitedIds
+    const banRaw = banField === 'ban_boundless_ids'
+      ? row.banBoundlessIds
+      : banField === 'ban_king_ids'
+        ? row.banKingIds
+        : row.banLimitedIds
     return couponUsableForPlay(Number(row.usableMode ?? 0), parseBanIds(banRaw), args.id)
   })
 

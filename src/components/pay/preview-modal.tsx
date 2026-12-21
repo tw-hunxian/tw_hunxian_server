@@ -15,6 +15,7 @@ export type LimitedPreviewData = {
   limited_id?: number
   limited_box_id?: number
   king_id?: number
+  boundless_id?: number
   name: string
   cover_pic: string
   price: number
@@ -40,7 +41,7 @@ export type PayOrderDetail = {
   first: { name: string, level: number, animation_url: string } | Record<string, never>
 }
 
-export type PreviewPlayMode = 'LIMITED' | 'KING'
+export type PreviewPlayMode = 'LIMITED' | 'KING' | 'BOUNDLESS'
 
 type LimitedPreviewParams = {
   limited_box_id: number
@@ -53,7 +54,12 @@ type KingPreviewParams = {
   num: number
 }
 
-type PreviewParams = LimitedPreviewParams | KingPreviewParams
+type BoundlessPreviewParams = {
+  boundless_id: number
+  num: number
+}
+
+type PreviewParams = LimitedPreviewParams | KingPreviewParams | BoundlessPreviewParams
 
 type UsableCouponItem = {
   user_coupon_id: number
@@ -186,7 +192,11 @@ export function LimitedPreviewModal({
   const onCloseRef = useRef(onClose)
   const onNeedLoginRef = useRef(onNeedLogin)
   const onToastRef = useRef(onToast)
-  const apiBase = mode === 'KING' ? '/api/client/king' : '/api/client/limited'
+  const apiBase = mode === 'KING'
+    ? '/api/client/king'
+    : mode === 'BOUNDLESS'
+      ? '/api/client/boundless'
+      : '/api/client/limited'
 
   useEffect(() => { onCloseRef.current = onClose }, [onClose])
   useEffect(() => { onNeedLoginRef.current = onNeedLogin }, [onNeedLogin])
@@ -246,18 +256,25 @@ export function LimitedPreviewModal({
     })
   }, [open, params, apiBase, selectedCouponId])
 
-  // KING：无折扣时拉可用券（用 king_id/num，不要依赖整个 preview 对象避免反复请求）
+  // KING / BOUNDLESS：无折扣时拉可用券（不要依赖整个 preview 对象避免反复请求）
   useEffect(() => {
-    if (!open || mode !== 'KING' || !params || !('king_id' in params)) return
+    if (!open || !params) return
+    if (mode !== 'KING' && mode !== 'BOUNDLESS') return
     if (isIntegral === 3) {
       setCouponList([])
       return
     }
-    const kingId = params.king_id
+    const playId = mode === 'KING' && 'king_id' in params
+      ? params.king_id
+      : mode === 'BOUNDLESS' && 'boundless_id' in params
+        ? params.boundless_id
+        : 0
+    if (playId < 1) return
+    const sourceId = mode === 'BOUNDLESS' ? 1 : 8 // OrderModel::FROM_BOUNDLESS_ID / FROM_KING_ID
     const num = params.num
     const seq = ++couponSeqRef.current
     void authJson<{ list: UsableCouponItem[] }>(
-      `/api/client/user/usableCoupons?source_id=8&id=${kingId}&num=${num}&page=1&page_size=50`,
+      `/api/client/user/usableCoupons?source_id=${sourceId}&id=${playId}&num=${num}&page=1&page_size=50`,
     ).then((res) => {
       if (seq !== couponSeqRef.current) return
       if (!res.ok || !res.data) {
@@ -360,7 +377,7 @@ export function LimitedPreviewModal({
 
   if (!open) return null
 
-  const canUseFree = mode === 'KING' && !!preview && Number(preview.free_lottery_num) > 0
+  const canUseFree = (mode === 'KING' || mode === 'BOUNDLESS') && !!preview && Number(preview.free_lottery_num) > 0
   const payWithFree = isIntegral === 3
   const displayTotal = payWithFree ? 0 : (preview?.total_price ?? 0)
   const showCouponRow = !!params
@@ -564,7 +581,7 @@ export function LimitedPreviewModal({
                   <button
                     type="button"
                     onClick={() => {
-                      if (mode === 'KING') setCouponPickerOpen(true)
+                      if (mode === 'KING' || mode === 'BOUNDLESS') setCouponPickerOpen(true)
                       else onToast('優惠券即將開放')
                     }}
                     style={{

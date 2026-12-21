@@ -40,6 +40,7 @@ export const mhCoupon = pgTable('mh_coupon', {
   expireType: smallint('expire_type').notNull().default(0), // 1按天过期
   expireDay: integer('expire_day').notNull().default(0),
   usableMode: smallint('usable_mode').notNull().default(1), // 1禁用名单 2允许名单
+  banBoundlessIds: text('ban_boundless_ids').notNull().default(''), // JSON 无限赏 id 列表；与 usable_mode 配合做禁用/允许
   banLimitedIds: text('ban_limited_ids').notNull().default(''), // JSON 一番赏 id 列表
   banKingIds: text('ban_king_ids').notNull().default(''), // JSON 魔王赏 id 列表；与 usable_mode 配合做禁用/允许
   status: smallint('status').notNull().default(0), // 0正常 1删除
@@ -332,6 +333,32 @@ export const mhApiErrorLog = pgTable('mh_api_error_log', {
   uid: bigint('uid', { mode: 'number' }).notNull().default(0), // 未登录为 0
   createTime: timestamp('create_time', { withTimezone: true }),
 })
+
+// 无限赏奖池（无 is_king）
+export const mhBoundlessPrize = pgTable('mh_boundless_prize', {
+  boundlessPrizeId: bigint('boundless_prize_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_boundless_prize_id_seq'::regclass)`),
+  boundlessId: bigint('boundless_id', { mode: 'number' }).notNull().default(0),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull().default(0),
+  level: integer('level').notNull().default(0),
+  probability: integer('probability').notNull().default(0), // 千分位整数
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+}, t => [index('mh_boundless_prize_bid_idx').on(t.boundlessId)])
+
+// 无限赏抽奖子单
+export const mhBoundlessOrder = pgTable('mh_boundless_order', {
+  boundlessOrderId: bigint('boundless_order_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_boundless_order_id_seq'::regclass)`),
+  orderId: bigint('order_id', { mode: 'number' }).notNull().default(0),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  nickname: varchar('nickname', { length: 64 }).notNull().default(''),
+  avatar: varchar('avatar', { length: 255 }).notNull().default(''),
+  boundlessId: bigint('boundless_id', { mode: 'number' }).notNull().default(0),
+  boundlessPrizeId: bigint('boundless_prize_id', { mode: 'number' }).notNull().default(0),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull().default(0),
+  sortNum: bigint('sort_num', { mode: 'number' }).notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }), // 现库无 update_time
+}, t => [index('mh_boundless_order_bid_idx').on(t.boundlessId, t.boundlessOrderId)])
 
 // 魔王赏奖池；is_king=1 为登基赏品
 export const mhKingPrize = pgTable('mh_king_prize', {

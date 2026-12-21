@@ -81,7 +81,7 @@ function layoutMinHeightRpx(count: number): number {
 }
 
 // LIMITED：票券开箱 →（可选）大奖视频 → 翻牌
-// KING：LoopBox 单/三/十连 → flash 结果（对齐旧 custom-animation BOUNDLESS/KING 新轨，无大奖视频）
+// BOUNDLESS / KING：LoopBox → flash 结果（对齐旧 custom-animation isNewAnimationMode，无大奖视频）
 export function OpenAnimation({
   open,
   prize,
@@ -110,9 +110,10 @@ export function OpenAnimation({
   const [welfareShow, setWelfareShow] = useState(false) // 对齐旧 welfareTaskShow → pb
   const againAtRef = useRef(0) // 对齐旧 throttle(again, 1200)
   const welfareWrapRef = useRef<HTMLDivElement>(null)
-  const useLoopbox = mode === 'KING'
+  const useLoopbox = mode === 'KING' || mode === 'BOUNDLESS' // 旧 isNewAnimationMode 含 BOUNDLESS/KING
   const reveal = useLoopbox ? 'flash' : 'flip'
-  const resultWelfareMode: WelfareTaskMode = welfareMode ?? (mode === 'KING' ? 'KING' : 'LIMITED')
+  const resultWelfareMode: WelfareTaskMode = welfareMode
+    ?? (mode === 'KING' ? 'KING' : mode === 'BOUNDLESS' ? 'BOUNDLESS' : 'LIMITED')
 
   useEffect(() => {
     if (phase !== 'result') {
@@ -222,7 +223,7 @@ export function OpenAnimation({
           open
           prize={prize}
           levelPrizeList={levelPrizeList}
-          mode="KING"
+          mode={mode === 'BOUNDLESS' ? 'BOUNDLESS' : 'KING'}
           onComplete={() => setPhase('result')}
         />
       )}

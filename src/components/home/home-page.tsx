@@ -22,6 +22,7 @@ import { WelfareFab } from './welfare-fab'
 const ALL_CATEGORY: CategoryTab = { category_id: 0, name: '全部' } // 与原 home.vue getCategoryList 头部插入「全部」一致
 const HOME_FIRST_PID_KEY = 'hx:home-first-pid' // 记住一级玩法，详情返回后仍停在该玩法
 const DETAIL_BACK_KEY = 'hx:detail-back' // 站内从首页进详情，返回时走 history.back
+const HOME_SCROLL_KEY = 'hx:home-scroll' // 进详情前记下 scrollTop，返回后滚回玩法区（对齐旧 tab 保活）
 
 function readSavedHomePid(): number | null {
   const raw = sessionStorage.getItem(HOME_FIRST_PID_KEY)
@@ -105,6 +106,10 @@ export function HomePage() {
   const [firstIndex, setFirstIndex] = useState(0)
   const [secondIndex, setSecondIndex] = useState(0)
   const homeTabRestoredRef = useRef(false) // 客户端恢复完成前不依赖派生 pid 写回
+  const pendingScrollRef = useRef<number | null>(null) // 详情返回待恢复的 scrollTop；null=无需恢复
+  const sawBoxLoadingRef = useRef(false) // 须等列表请求真正开始过，避免首屏 boxLoading=false 时提前滚完
+  // 详情返回：先藏滚动区，滚到位再显示（水合后须在 layout 里再设 true，不能只靠 useState 初值）
+  const [scrollRestoring, setScrollRestoring] = useState(false)
   const [sort, setSort] = useState<SortValue>('default')
   const [searchOpen, setSearchOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
@@ -201,15 +206,31 @@ export function HomePage() {
     if (firstSwitchPending && categoryState.pid === pid) setFirstSwitchPending(false)
   }, [firstSwitchPending, categoryState.pid, pid])
 
-  // 客户端首屏恢复玩法；清掉浏览器返回残留的 detail-back 标记
+  // 客户端首屏恢复玩法；详情返回时接管滚动，避免 Next/浏览器先滚顶再被我们纠正
   useLayoutEffect(() => {
+    const prevRestoration = history.scrollRestoration
+    history.scrollRestoration = 'manual'
     sessionStorage.removeItem(DETAIL_BACK_KEY)
+    const rawScroll = sessionStorage.getItem(HOME_SCROLL_KEY)
+    sessionStorage.removeItem(HOME_SCROLL_KEY)
+    if (rawScroll != null) {
+      const top = Number(rawScroll)
+      pendingScrollRef.current = Number.isFinite(top) ? Math.max(0, top) : 0
+      setScrollRestoring(true) // 必须在 paint 前藏住，修水合初值 false 的闪顶
+      if (scrollRef.current) {
+        scrollRef.current.style.visibility = 'hidden' // 不依赖本次 setState 重绘，当帧就藏
+        scrollRef.current.scrollTop = pendingScrollRef.current
+      }
+    }
     const saved = readSavedHomePid()
     if (saved != null) {
       const idx = displayFirstTabs.findIndex(t => t.pid === saved)
       if (idx >= 0) setFirstIndex(idx)
     }
     homeTabRestoredRef.current = true
+    return () => {
+      history.scrollRestoration = prevRestoration
+    }
     // 仅挂载时恢复；VIP 插入 DIY 后由下方 effect 按 pid 对齐
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -222,6 +243,38 @@ export function HomePage() {
     const idx = displayFirstTabs.findIndex(t => t.pid === saved)
     if (idx >= 0) setFirstIndex(idx)
   }, [displayFirstTabs])
+
+  // 详情返回：列表高度撑开后再设同一 scrollTop 并揭开，对齐旧版「直接落在进来前位置」
+  useEffect(() => {
+    if (boxLoading) sawBoxLoadingRef.current = true
+    const pending = pendingScrollRef.current
+    if (pending == null || !homeTabRestoredRef.current || !sawBoxLoadingRef.current || boxLoading) return
+    const timer = window.setTimeout(() => {
+      if (pendingScrollRef.current == null) return
+      const scroll = scrollRef.current
+      if (!scroll) {
+        setScrollRestoring(false)
+        return
+      }
+      scroll.scrollTop = pending
+      pendingScrollRef.current = null
+      requestAnimationFrame(() => {
+        if (scrollRef.current) scrollRef.current.style.visibility = ''
+        setScrollRestoring(false)
+      })
+    }, 50)
+    return () => window.clearTimeout(timer)
+  }, [boxLoading, firstIndex, boxes.length, banners.length])
+
+  // 兜底：异常未滚完时最多藏 800ms，避免一直空白
+  useEffect(() => {
+    if (!scrollRestoring) return
+    const timer = window.setTimeout(() => {
+      if (scrollRef.current) scrollRef.current.style.visibility = ''
+      setScrollRestoring(false)
+    }, 800)
+    return () => window.clearTimeout(timer)
+  }, [scrollRestoring])
 
   // 切换一级/二级分类或排序时重新加载第一页；序号递增后旧请求的结果会被丢弃
   useEffect(() => {
@@ -309,13 +362,19 @@ export function HomePage() {
     jumpToList()
   }
 
-  // 一番賞 / 魔王賞已接入详情；其余玩法详情页尚未迁移
+  // 一番賞 / 魔王賞 / 無限賞已接入详情；其余玩法详情页尚未迁移
   function handleBoxClick(item: BoxItem) {
-    if (item.mode === 'LIMITED' || item.mode === 'KING') {
+    if (item.mode === 'LIMITED' || item.mode === 'KING' || item.mode === 'BOUNDLESS') {
       // 进详情前再写一次当前玩法，避免仅默认停留未点 tab 时 storage 为空
       if (pid !== 0) sessionStorage.setItem(HOME_FIRST_PID_KEY, String(pid))
       sessionStorage.setItem(DETAIL_BACK_KEY, '1') // 供详情返回走 back
-      router.push(item.mode === 'LIMITED' ? `/limited?box_id=${item.id}` : `/king?box_id=${item.id}`)
+      sessionStorage.setItem(HOME_SCROLL_KEY, String(scrollRef.current?.scrollTop ?? 0)) // 返回后滚回玩法区
+      const href = item.mode === 'LIMITED'
+        ? `/limited?box_id=${item.id}`
+        : item.mode === 'KING'
+          ? `/king?box_id=${item.id}`
+          : `/boundless?box_id=${item.id}`
+      router.push(href)
       return
     }
     showToast('賞品詳情頁尚未接入')
@@ -333,7 +392,12 @@ export function HomePage() {
     <div className="hx-shell">
       <TopBar unreadCount={unreadCount} onSearchOpen={() => setSearchOpen(true)} onNoticeOpen={() => router.push('/notice')} />
 
-      <div className="hx-scroll" ref={scrollRef} onScroll={handleListScroll}>
+      <div
+        className="hx-scroll"
+        ref={scrollRef}
+        onScroll={handleListScroll}
+        style={scrollRestoring ? { visibility: 'hidden' } : undefined} // 恢复滚动前隐藏，消掉先顶后跳
+      >
         <div className={`hx-swiper-wrap ${roll ? 'hx-swiper-wrap--roll' : 'hx-swiper-wrap--plain'}`}>
           <MediaSwiper list={banners} onClick={() => showToast('活動頁面尚未接入')} />
           <div className="hx-danmu-layer">

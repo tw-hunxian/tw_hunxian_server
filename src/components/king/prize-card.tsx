@@ -6,6 +6,7 @@ import styles from './prize-card.module.css'
 
 export type KingPrizeCardData = {
   king_prize_id?: number
+  boundless_prize_id?: number
   name: string
   cover_pic: string
   level: number
