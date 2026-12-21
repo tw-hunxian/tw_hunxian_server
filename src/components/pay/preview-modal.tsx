@@ -12,8 +12,9 @@ const SKIP_ANIM_KEY = 'hx_skip_draw_animation'
 const AGREED_KEY = 'hx_order_agreed'
 
 export type LimitedPreviewData = {
-  limited_id: number
-  limited_box_id: number
+  limited_id?: number
+  limited_box_id?: number
+  king_id?: number
   name: string
   cover_pic: string
   price: number
@@ -39,10 +40,33 @@ export type PayOrderDetail = {
   first: { name: string, level: number, animation_url: string } | Record<string, never>
 }
 
-type PreviewParams = {
+export type PreviewPlayMode = 'LIMITED' | 'KING'
+
+type LimitedPreviewParams = {
   limited_box_id: number
   num: number
   is_all: number
+}
+
+type KingPreviewParams = {
+  king_id: number
+  num: number
+}
+
+type PreviewParams = LimitedPreviewParams | KingPreviewParams
+
+type UsableCouponItem = {
+  user_coupon_id: number
+  name: string
+  attr_type: number
+  attr_value: number
+  min_price: number
+  expire_time: number
+  status: number
+}
+
+function isLimitedParams(params: PreviewParams): params is LimitedPreviewParams {
+  return 'limited_box_id' in params
 }
 
 function readBool(key: string, fallback: boolean) {
@@ -123,10 +147,11 @@ function CheckRow({
   )
 }
 
-// 本批仅 LIMITED + 平台币；UI 对齐旧 com-preview
+// LIMITED / KING：平台币；KING 可选手动免费抽；有折扣时不可用券
 export function LimitedPreviewModal({
   open,
   params,
+  mode = 'LIMITED',
   unit = '水晶',
   onClose,
   onNeedLogin,
@@ -136,6 +161,7 @@ export function LimitedPreviewModal({
 }: {
   open: boolean
   params: PreviewParams | null
+  mode?: PreviewPlayMode
   unit?: string
   onClose: () => void
   onNeedLogin: () => void
@@ -148,45 +174,99 @@ export function LimitedPreviewModal({
   const [paying, setPaying] = useState(false)
   const [agreed, setAgreed] = useState(true)
   const [skipAnimation, setSkipAnimation] = useState(false)
+  const [isIntegral, setIsIntegral] = useState(1) // 默认平台币，对齐旧 payChannelInitialState
+  const [selectedCouponId, setSelectedCouponId] = useState(0)
+  const [selectedCouponName, setSelectedCouponName] = useState('')
+  const [couponList, setCouponList] = useState<UsableCouponItem[]>([])
+  const [couponPickerOpen, setCouponPickerOpen] = useState(false)
   const seqRef = useRef(0)
+  const couponSeqRef = useRef(0)
+  const previewReadyRef = useRef(false)
+  // 父组件常传内联箭头，不能进 effect deps，否则轮播重渲染会反复打 preview
+  const onCloseRef = useRef(onClose)
+  const onNeedLoginRef = useRef(onNeedLogin)
+  const onToastRef = useRef(onToast)
+  const apiBase = mode === 'KING' ? '/api/client/king' : '/api/client/limited'
+
+  useEffect(() => { onCloseRef.current = onClose }, [onClose])
+  useEffect(() => { onNeedLoginRef.current = onNeedLogin }, [onNeedLogin])
+  useEffect(() => { onToastRef.current = onToast }, [onToast])
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      previewReadyRef.current = false
+      return
+    }
     setAgreed(readBool(AGREED_KEY, true))
     setSkipAnimation(readBool(SKIP_ANIM_KEY, false))
+    setIsIntegral(1)
+    setSelectedCouponId(0)
+    setSelectedCouponName('')
+    setCouponList([])
+    setCouponPickerOpen(false)
   }, [open])
 
   useEffect(() => {
     if (!open || !params) {
       setPreview(null)
+      previewReadyRef.current = false
       return
     }
     const seq = ++seqRef.current
-    setLoading(true)
-    void authJson<LimitedPreviewData>('/api/client/limited/preview', {
+    // 仅首次进弹窗全屏 loading；换券时静默刷新，避免遮罩反复闪
+    const silent = previewReadyRef.current
+    if (!silent) setLoading(true)
+    const body = {
+      ...params,
+      ...(selectedCouponId > 0 ? { user_coupon_id: selectedCouponId } : {}),
+    }
+    void authJson<LimitedPreviewData>(`${apiBase}/preview`, {
       method: 'POST',
-      body: JSON.stringify(params),
+      body: JSON.stringify(body),
     }).then((res) => {
       if (seq !== seqRef.current) return
-      setLoading(false)
+      if (!silent) setLoading(false)
       if (res.unauthorized) {
-        onNeedLogin()
-        onClose()
+        onNeedLoginRef.current()
+        onCloseRef.current()
         return
       }
       if (!res.ok || !res.data) {
-        onToast(res.msg || '預覽失敗')
-        onClose()
+        onToastRef.current(res.msg || '預覽失敗')
+        onCloseRef.current()
         return
       }
+      previewReadyRef.current = true
       setPreview(res.data)
     }).catch(() => {
       if (seq !== seqRef.current) return
-      setLoading(false)
-      onToast('系統繁忙,請稍後重試')
-      onClose()
+      if (!silent) setLoading(false)
+      onToastRef.current('系統繁忙,請稍後重試')
+      onCloseRef.current()
     })
-  }, [open, params, onClose, onNeedLogin, onToast])
+  }, [open, params, apiBase, selectedCouponId])
+
+  // KING：无折扣时拉可用券（用 king_id/num，不要依赖整个 preview 对象避免反复请求）
+  useEffect(() => {
+    if (!open || mode !== 'KING' || !params || !('king_id' in params)) return
+    if (isIntegral === 3) {
+      setCouponList([])
+      return
+    }
+    const kingId = params.king_id
+    const num = params.num
+    const seq = ++couponSeqRef.current
+    void authJson<{ list: UsableCouponItem[] }>(
+      `/api/client/user/usableCoupons?source_id=8&id=${kingId}&num=${num}&page=1&page_size=50`,
+    ).then((res) => {
+      if (seq !== couponSeqRef.current) return
+      if (!res.ok || !res.data) {
+        setCouponList([])
+        return
+      }
+      setCouponList(res.data.list ?? [])
+    })
+  }, [open, mode, params, isIntegral])
 
   function toggleAgreed() {
     setAgreed((v) => {
@@ -204,19 +284,45 @@ export function LimitedPreviewModal({
     })
   }
 
+  function selectPayChannel(next: number) {
+    setIsIntegral(next)
+    if (next === 3) {
+      // 免费抽不用券
+      setSelectedCouponId(0)
+      setSelectedCouponName('')
+    }
+  }
+
+  function selectCoupon(item: UsableCouponItem | null) {
+    if (!item) {
+      setSelectedCouponId(0)
+      setSelectedCouponName('')
+    }
+    else {
+      setSelectedCouponId(item.user_coupon_id)
+      setSelectedCouponName(item.name)
+    }
+    setCouponPickerOpen(false)
+  }
+
   async function handlePay() {
     if (!params || !preview || paying) return
     if (!agreed) {
       onToast('請先勾選協議')
       return
     }
+    if (isIntegral === 3 && Number(preview.free_lottery_num) < Number(preview.num)) {
+      onToast('免費抽獎次數不足')
+      return
+    }
     setPaying(true)
     try {
-      const submit = await authJson<{ order_id: number, is_pay: number }>('/api/client/limited/submit', {
+      const submit = await authJson<{ order_id: number, is_pay: number }>(`${apiBase}/submit`, {
         method: 'POST',
         body: JSON.stringify({
           ...params,
-          is_integral: 1,
+          is_integral: isIntegral,
+          ...(selectedCouponId > 0 && isIntegral !== 3 ? { user_coupon_id: selectedCouponId } : {}),
         }),
       })
       if (submit.unauthorized) {
@@ -233,7 +339,7 @@ export function LimitedPreviewModal({
         return
       }
       const detail = await authJson<PayOrderDetail>(
-        `/api/client/limited/payOrderDetail?order_id=${submit.data.order_id}`,
+        `${apiBase}/payOrderDetail?order_id=${submit.data.order_id}`,
       )
       if (!detail.ok || !detail.data) {
         onFail?.(detail.msg || '取得開獎結果失敗')
@@ -254,6 +360,15 @@ export function LimitedPreviewModal({
 
   if (!open) return null
 
+  const canUseFree = mode === 'KING' && !!preview && Number(preview.free_lottery_num) > 0
+  const payWithFree = isIntegral === 3
+  const displayTotal = payWithFree ? 0 : (preview?.total_price ?? 0)
+  const showCouponRow = !!params
+    && !!preview
+    && Number(preview.discounts_rate) === 0
+    && !payWithFree
+    && (!isLimitedParams(params) || params.is_all !== 1)
+
   const overlay: CSSProperties = {
     position: 'fixed',
     inset: 0,
@@ -271,7 +386,6 @@ export function LimitedPreviewModal({
     borderTopRightRadius: 20,
     background: '#fff',
   }
-  // 对齐旧 rootCardClass
   const card: CSSProperties = {
     margin: `0 ${r(30)} ${r(24)}`,
     borderRadius: 8,
@@ -316,7 +430,6 @@ export function LimitedPreviewModal({
               color: '#333',
             }}
           >
-            {/* 对齐 wd-icon close */}
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
               <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
             </svg>
@@ -365,44 +478,95 @@ export function LimitedPreviewModal({
                 </div>
               </div>
 
-              {/* 付款方式：对齐旧 wd-cell；渠道名为 PLATFORM_COIN（unit）非「平台幣」 */}
               <div style={card}>
                 <div
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    // wd-cell：上下 10px、左右 15px，标题 14px #999
                     padding: '10px 15px',
                     fontSize: 14,
+                    gap: 8,
                   }}
                 >
                   <span style={{ color: '#999', width: r(150), flexShrink: 0 }}>付款方式</span>
-                  <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                    <span style={{ color: '#000' }}>{unit}</span>
-                    <span
-                      style={{
-                        marginLeft: r(10),
-                        borderRadius: 999,
-                        background: '#E7EBF5',
-                        color: '#435990',
-                        padding: `${r(6)} ${r(14)}`,
-                        fontSize: r(22),
-                      }}
-                    >
-                      餘額：
-                      {formatBalance(preview.user_integral)}
-                    </span>
+                  <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 }}>
+                    {canUseFree
+                      ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => selectPayChannel(1)}
+                              style={{
+                                border: isIntegral === 1 ? '1px solid #F8CB10' : '1px solid #ddd',
+                                borderRadius: 999,
+                                background: isIntegral === 1 ? '#FFF8C5' : '#fff',
+                                padding: `${r(6)} ${r(14)}`,
+                                fontSize: r(22),
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {unit}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => selectPayChannel(3)}
+                              style={{
+                                border: isIntegral === 3 ? '1px solid #F8CB10' : '1px solid #ddd',
+                                borderRadius: 999,
+                                background: isIntegral === 3 ? '#FFF8C5' : '#fff',
+                                padding: `${r(6)} ${r(14)}`,
+                                fontSize: r(22),
+                                cursor: 'pointer',
+                              }}
+                            >
+                              免費抽
+                            </button>
+                          </>
+                        )
+                      : (
+                          <span style={{ color: '#000' }}>{unit}</span>
+                        )}
+                    {!payWithFree && (
+                      <span
+                        style={{
+                          borderRadius: 999,
+                          background: '#E7EBF5',
+                          color: '#435990',
+                          padding: `${r(6)} ${r(14)}`,
+                          fontSize: r(22),
+                        }}
+                      >
+                        餘額：
+                        {formatBalance(preview.user_integral)}
+                      </span>
+                    )}
+                    {payWithFree && (
+                      <span
+                        style={{
+                          borderRadius: 999,
+                          background: '#E7EBF5',
+                          color: '#435990',
+                          padding: `${r(6)} ${r(14)}`,
+                          fontSize: r(22),
+                        }}
+                      >
+                        剩餘：
+                        {preview.free_lottery_num}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
 
-              {/* 优惠券行：对齐旧 isCouponAvailable；本批暂不接选券，展示空态文案 */}
-              {params && params.is_all !== 1 && Number(preview.discounts_rate) === 0 && (
+              {showCouponRow && (
                 <div style={card}>
                   <button
                     type="button"
-                    onClick={() => onToast('優惠券即將開放')}
+                    onClick={() => {
+                      if (mode === 'KING') setCouponPickerOpen(true)
+                      else onToast('優惠券即將開放')
+                    }}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
@@ -418,14 +582,14 @@ export function LimitedPreviewModal({
                   >
                     <span style={{ color: '#999', width: r(150), flexShrink: 0 }}>優惠券</span>
                     <span style={{ color: '#000', display: 'flex', alignItems: 'center', gap: 4 }}>
-                      暫無可用的優惠券
+                      {selectedCouponName
+                        || (couponList.length > 0 ? `${couponList.length}張可用` : '暫無可用的優惠券')}
                       <span style={{ color: '#c0c0c0', fontSize: 16, lineHeight: 1 }}>›</span>
                     </span>
                   </button>
                 </div>
               )}
 
-              {/* 需支付：右对齐大号金额 */}
               <div style={card}>
                 <div
                   style={{
@@ -447,10 +611,10 @@ export function LimitedPreviewModal({
                         lineHeight: 1,
                       }}
                     >
-                      {preview.total_price}
+                      {displayTotal}
                     </span>
                     <span style={{ paddingLeft: r(4), fontSize: r(30), fontWeight: 700, color: '#000' }}>
-                      {unit}
+                      {payWithFree ? '次' : unit}
                     </span>
                   </div>
                 </div>
@@ -488,7 +652,6 @@ export function LimitedPreviewModal({
             </CheckRow>
           </div>
 
-          {/* 对齐旧版截图取样：黄底 #F8CB10、黑字、胶囊圆角；loading 时文案仍「確認支付」只禁用 */}
           <button
             type="button"
             disabled={paying || loading || !preview}
@@ -511,7 +674,6 @@ export function LimitedPreviewModal({
           </button>
         </div>
 
-        {/* 对齐旧 com-preview：rgba(255,255,255,0.7) + wd-loading 圆环 */}
         {(loading || paying) && (
           <div
             style={{
@@ -528,12 +690,105 @@ export function LimitedPreviewModal({
             <style>{`@keyframes hx-preview-spin { to { transform: rotate(360deg); } }`}</style>
           </div>
         )}
+
+        {couponPickerOpen && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 3,
+              background: 'rgba(0,0,0,0.45)',
+              display: 'flex',
+              alignItems: 'flex-end',
+            }}
+            onClick={() => setCouponPickerOpen(false)}
+          >
+            <div
+              style={{
+                width: '100%',
+                maxHeight: '70vh',
+                background: '#fff',
+                borderTopLeftRadius: 16,
+                borderTopRightRadius: 16,
+                paddingBottom: 'env(safe-area-inset-bottom)',
+              }}
+              onClick={e => e.stopPropagation()}
+            >
+              <div style={{ padding: 16, textAlign: 'center', fontWeight: 700, borderBottom: '1px solid #f0f0f0' }}>
+                可用優惠券
+              </div>
+              <div style={{ maxHeight: '50vh', overflowY: 'auto', padding: 16 }}>
+                {couponList.length === 0 && (
+                  <div style={{ textAlign: 'center', color: '#999', padding: 24 }}>暫無可用的優惠券</div>
+                )}
+                {couponList.map(item => (
+                  <button
+                    key={item.user_coupon_id}
+                    type="button"
+                    onClick={() => selectCoupon(item)}
+                    style={{
+                      width: '100%',
+                      textAlign: 'left',
+                      border: selectedCouponId === item.user_coupon_id ? '1px solid #F8CB10' : '1px solid #eee',
+                      borderRadius: 8,
+                      background: selectedCouponId === item.user_coupon_id ? '#FFF8C5' : '#fff',
+                      padding: 12,
+                      marginBottom: 10,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div style={{ fontWeight: 600 }}>{item.name}</div>
+                    <div style={{ fontSize: 12, color: '#999', marginTop: 4 }}>
+                      {item.attr_type === 1
+                        ? `滿減 ${item.attr_value}`
+                        : `${item.attr_value} 折`}
+                      {' · '}
+                      滿
+                      {item.min_price}
+                      可用
+                    </div>
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: 12, padding: 16 }}>
+                <button
+                  type="button"
+                  onClick={() => selectCoupon(null)}
+                  style={{
+                    flex: 1,
+                    height: 40,
+                    borderRadius: 999,
+                    border: '1px solid #ddd',
+                    background: '#fff',
+                    cursor: 'pointer',
+                  }}
+                >
+                  不使用優惠券
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCouponPickerOpen(false)}
+                  style={{
+                    flex: 1,
+                    height: 40,
+                    borderRadius: 999,
+                    border: 'none',
+                    background: '#F8CB10',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  確定
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )
 }
 
-// 近似 wd-loading type=ring color=#4D80F0 size=32px duration=2s
 function PreviewLoadingRing() {
   return (
     <div

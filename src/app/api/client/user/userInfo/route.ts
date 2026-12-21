@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import { db } from '@/db'
 import { mhUser } from '@/db/schema'
 import { ClientAuthError, requireLoginUid } from '@/lib/client/auth'
+import { getUserReceiveBadgePic, getUserReceiveBadgeTopId } from '@/lib/client/badge'
 import { fenToYuan, getFullPath, getSourceDomainName } from '@/lib/client/format'
 import { fail, ok } from '@/lib/response'
 
@@ -30,13 +31,19 @@ export async function GET(request: Request) {
       parentCode = parent?.code ?? ''
     }
 
+    const domain = await getSourceDomainName()
+    const [badgeId, badgePic] = await Promise.all([
+      getUserReceiveBadgeTopId(uid),
+      getUserReceiveBadgePic(uid, domain),
+    ])
+
     return ok({
       uid: user.uid,
       code: user.code,
       phone: user.phone,
       email: '', // 邮箱登录未迁移，固定为空
       nickname: user.nickname,
-      avatar: getFullPath(user.avatar, await getSourceDomainName()),
+      avatar: getFullPath(user.avatar, domain),
       integral: fenToYuan(user.integral), // 余额库内单位为分，返回元
       points: Math.floor(fenToYuan(user.points)),
       game_coin: Math.floor(fenToYuan(user.gameCoin)),
@@ -46,9 +53,9 @@ export async function GET(request: Request) {
       create_time: user.createTime,
       pid: user.pid,
       area_code: user.areaCode,
-      vip_level_icon: '', // VIP 等级图标依赖 VIP 表，未迁移
-      badge_pic: '', // 勋章数据未迁移
-      badge_id: 0,
+      vip_level_icon: '', // VIP 等级图标依赖完整 VIP 规则字段，暂空
+      badge_pic: badgePic,
+      badge_id: badgeId,
       parent_code: parentCode,
     })
   }

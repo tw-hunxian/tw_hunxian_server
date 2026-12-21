@@ -1,0 +1,8 @@
+/* 对齐旧 king/index.vue :deep(.tab-unactive) — 描边+填充两层白底，黑色描边仍靠 WebkitTextStroke */
+
+.inactive :global(span > span) {
+  color: transparent;
+  background-image: linear-gradient(to bottom, #ffffff, #ffffff) !important;
+  -webkit-background-clip: text;
+  background-clip: text;
+}

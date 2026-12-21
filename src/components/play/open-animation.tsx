@@ -1,10 +1,15 @@
 'use client'
 
 import type { CSSProperties } from 'react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { KingPrizeCard } from '@/components/king/prize-card'
 import { CustomLevel } from '@/components/level/custom-level'
-import type { PayOrderDetail } from '@/components/pay/preview-modal'
-import { WelfareTask } from '@/components/welfare/welfare-task'
+import type { PayOrderDetail, PreviewPlayMode } from '@/components/pay/preview-modal'
+import {
+  OpenLoopbox,
+  type LoopboxLevelPrizeGroup,
+} from '@/components/play/loopbox/open-loopbox'
+import { WelfareTask, type WelfareTaskMode } from '@/components/welfare/welfare-task'
 import { getLevelConfig } from '@/config/level'
 
 const r = (value: number) => `calc(${value} * var(--rpx))`
@@ -75,10 +80,14 @@ function layoutMinHeightRpx(count: number): number {
   return layout.scale * cardH * (maxY + 0.5) * 2
 }
 
-// LIMITED 旧轨：开箱卡 →（可选）大奖视频 → 翻牌结果（对齐 custom-animation）
+// LIMITED：票券开箱 →（可选）大奖视频 → 翻牌
+// KING：LoopBox 单/三/十连 → flash 结果（对齐旧 custom-animation BOUNDLESS/KING 新轨，无大奖视频）
 export function OpenAnimation({
   open,
   prize,
+  mode = 'LIMITED',
+  welfareMode,
+  levelPrizeList = [],
   skipAnimation = false,
   onClose,
   onAgain,
@@ -86,6 +95,9 @@ export function OpenAnimation({
 }: {
   open: boolean
   prize: PayOrderDetail | null
+  mode?: PreviewPlayMode
+  welfareMode?: WelfareTaskMode // 旧魔王结果福利走 BOUNDLESS(playType=1)
+  levelPrizeList?: LoopboxLevelPrizeGroup[]
   skipAnimation?: boolean
   onClose: () => void
   onAgain?: () => void
@@ -94,6 +106,35 @@ export function OpenAnimation({
   const [phase, setPhase] = useState<'open' | 'video' | 'result'>('open')
   const [canClick, setCanClick] = useState(false)
   const [flipped, setFlipped] = useState<Record<number, boolean>>({})
+  const [screenFlash, setScreenFlash] = useState(false)
+  const [welfareShow, setWelfareShow] = useState(false) // 对齐旧 welfareTaskShow → pb
+  const againAtRef = useRef(0) // 对齐旧 throttle(again, 1200)
+  const welfareWrapRef = useRef<HTMLDivElement>(null)
+  const useLoopbox = mode === 'KING'
+  const reveal = useLoopbox ? 'flash' : 'flip'
+  const resultWelfareMode: WelfareTaskMode = welfareMode ?? (mode === 'KING' ? 'KING' : 'LIMITED')
+
+  useEffect(() => {
+    if (phase !== 'result') {
+      setWelfareShow(false)
+      return
+    }
+    const el = welfareWrapRef.current
+    if (!el) return
+    const sync = () => setWelfareShow(el.getBoundingClientRect().height > 1)
+    sync()
+    const ro = new ResizeObserver(sync)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [phase, open, resultWelfareMode])
+
+  function handleAgainClick() {
+    if (!onAgain) return
+    const now = Date.now()
+    if (now - againAtRef.current < 1200) return
+    againAtRef.current = now
+    onAgain()
+  }
 
   const list = prize?.list ?? []
   const first = prize?.first
@@ -107,26 +148,30 @@ export function OpenAnimation({
       setPhase('open')
       setCanClick(false)
       setFlipped({})
+      setScreenFlash(false)
       return
     }
     setFlipped({})
     setCanClick(false)
-    // 对齐旧 custom-animation：跳过开箱，仍可播大奖视频
+    setScreenFlash(false)
     if (skipAnimation) {
-      setPhase(hasBigPrize ? 'video' : 'result')
+      // KING 新轨跳过开箱后直接结果；LIMITED 仍可播大奖视频
+      setPhase(useLoopbox ? 'result' : (hasBigPrize ? 'video' : 'result'))
       return
     }
     setPhase('open')
+    if (useLoopbox) return // 等 OpenLoopbox onComplete
     const t = window.setTimeout(() => {
       if (hasBigPrize) setPhase('video')
       else setPhase('result')
     }, 1800)
     return () => window.clearTimeout(t)
-  }, [open, list.length, hasBigPrize, skipAnimation])
+  }, [open, list.length, hasBigPrize, skipAnimation, useLoopbox])
 
   useEffect(() => {
     if (phase !== 'result') return
     setCanClick(false)
+    if (useLoopbox && !skipAnimation) setScreenFlash(true)
     if (skipAnimation) {
       const all: Record<number, boolean> = {}
       list.forEach((_, i) => { all[i] = true })
@@ -137,18 +182,20 @@ export function OpenAnimation({
     const timers: number[] = []
     list.forEach((_, index) => {
       const slot = index % 15
-      const delay = slot * 0.1
-      const duration = 0.8
+      // flash：0.12 + slot*0.06、时长 0.62；flip：slot*0.1、时长 0.8
+      const delay = reveal === 'flash' ? 0.12 + slot * 0.06 : slot * 0.1
+      const duration = reveal === 'flash' ? 0.62 : 0.8
       timers.push(window.setTimeout(() => {
         setFlipped(prev => ({ ...prev, [index]: true }))
       }, (delay + duration) * 1000 + 80))
     })
-    // 对齐 usePrizeAnimationLimit：全部翻完才可点按钮
     const lastSlot = Math.min(Math.max(list.length - 1, 0), 14)
-    const unlockAt = (lastSlot * 0.1 + 0.8) * 1000 + 120
+    const lastDelay = reveal === 'flash' ? 0.12 + lastSlot * 0.06 : lastSlot * 0.1
+    const lastDuration = reveal === 'flash' ? 0.62 : 0.8
+    const unlockAt = (lastDelay + lastDuration) * 1000 + 120
     timers.push(window.setTimeout(() => setCanClick(true), unlockAt))
     return () => timers.forEach(id => window.clearTimeout(id))
-  }, [phase, list, skipAnimation])
+  }, [phase, list, skipAnimation, reveal, useLoopbox])
 
   if (!open || list.length === 0) return null
 
@@ -170,7 +217,17 @@ export function OpenAnimation({
 
   return (
     <div style={overlay}>
-      {phase === 'open' && (
+      {phase === 'open' && useLoopbox && prize && (
+        <OpenLoopbox
+          open
+          prize={prize}
+          levelPrizeList={levelPrizeList}
+          mode="KING"
+          onComplete={() => setPhase('result')}
+        />
+      )}
+
+      {phase === 'open' && !useLoopbox && (
         // 对齐旧 child-open-boundless：光效淡入 + 金边票券 bounce 掉落
         <div style={{ position: 'relative', width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <img
@@ -191,6 +248,13 @@ export function OpenAnimation({
             <OpenBoundlessTicket />
           </div>
         </div>
+      )}
+
+      {screenFlash && (
+        <div
+          className="hx-prize-screen-flash"
+          onAnimationEnd={() => setScreenFlash(false)}
+        />
       )}
 
       {phase === 'video' && first && 'animation_url' in first && (
@@ -234,7 +298,6 @@ export function OpenAnimation({
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'center',
-            paddingTop: 'env(safe-area-inset-top)',
             boxSizing: 'border-box',
           }}
         >
@@ -263,36 +326,47 @@ export function OpenAnimation({
               width: '100%',
             }}
           >
-            {/* 旧版 title：h-88rpx + w-750rpx（不设 maxWidth，与旧一致可溢出） */}
+            {/* 对齐旧 custom-status-bar：仅 safe-area，不强制 44px */}
+            <div style={{ flexShrink: 0, width: '100%', height: 'env(safe-area-inset-top)' }} />
+            {/* 旧版：h-88rpx → absolute 居中包裹 → 图；动画不含 translate(-50%,-50%) */}
             <div style={{ position: 'relative', flexShrink: 0, height: r(88), width: '100%', zIndex: 2 }}>
-              <img
-                src="/static/images/custom-open-title-en.png"
-                alt=""
+              <div
                 style={{
                   position: 'absolute',
                   left: '50%',
                   top: '50%',
-                  width: r(750),
-                  height: 'auto',
+                  width: r(750), // 定宽，避免 abs 左 50% 时 shrink-to-fit 只剩半屏
                   transform: 'translate(-50%, -50%)',
-                  animation: 'hx-title-in 0.6s cubic-bezier(0.23, 1, 0.32, 1) both',
                 }}
-              />
+              >
+                <img
+                  src="/static/images/custom-open-title-en.png"
+                  alt=""
+                  style={{
+                    display: 'block',
+                    width: '100%',
+                    maxWidth: 'none', // 盖过 Tailwind img max-width:100%，否则被卡成约半屏
+                    height: 'auto',
+                    animation: 'hx-title-in 0.6s cubic-bezier(0.23, 1, 0.32, 1) both',
+                  }}
+                />
+              </div>
             </div>
 
-            {/* 旧 ≤10：center + prize-count min-height，不 flex-1；卡在区内居中后再 scale/translate */}
+            {/* 旧 prize-count：min-height 扇出跨度；十抽可滚对齐 scroll-view */}
             <div
               style={{
                 position: 'relative',
                 width: '100%',
                 ...(useFan
                   ? {
-                      flexShrink: 0,
+                      flex: list.length >= 10 ? 1 : undefined,
+                      flexShrink: list.length >= 10 ? undefined : 0,
+                      minHeight: list.length >= 10 ? 0 : r(layoutMinHeightRpx(list.length)),
+                      overflowY: list.length >= 10 ? 'auto' : undefined,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      minHeight: r(layoutMinHeightRpx(list.length)),
-                      overflow: list.length >= 10 ? 'hidden' : undefined,
                     }
                   : {
                       flex: 1,
@@ -308,9 +382,6 @@ export function OpenAnimation({
                         position: 'relative',
                         width: '100%',
                         minHeight: r(layoutMinHeightRpx(list.length)),
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
                       }}
                     >
                       {list.map((item, index) => {
@@ -319,18 +390,17 @@ export function OpenAnimation({
                         return (
                           <div
                             key={`${item.name}-${index}`}
+                            // 外层只居中（等价旧 flex 静态位）；内层才 scale+translate，避免与 transform-origin 抢矩阵
                             style={{
                               position: 'absolute',
                               left: '50%',
                               top: '50%',
-                              width: r(layout.width),
-                              // 外层只锚中心；内层对齐旧 scale() translate()
                               transform: 'translate(-50%, -50%)',
                             }}
                           >
                             <div
                               style={{
-                                width: '100%',
+                                width: r(layout.width),
                                 transform: `scale(${layout.scale}) translate(${pos[0]}, ${pos[1]})`,
                                 transformOrigin: 'center center',
                               }}
@@ -338,6 +408,8 @@ export function OpenAnimation({
                               <PrizeFlipFace
                                 item={item}
                                 index={index}
+                                mode={mode}
+                                reveal={reveal}
                                 skipAnimation={skipAnimation}
                                 flipped={isDone}
                               />
@@ -363,6 +435,8 @@ export function OpenAnimation({
                           key={`${item.name}-${index}`}
                           item={item}
                           index={index}
+                          mode={mode}
+                          reveal={reveal}
                           skipAnimation={skipAnimation}
                           flipped={!!flipped[index]}
                         />
@@ -371,31 +445,34 @@ export function OpenAnimation({
                   )}
             </div>
 
-            {/* 旧 button-container：pt-20rpx；有福利条时 pb-20rpx */}
+            {/* 旧 button-container：pt-20rpx pb-60rpx；有福利条时 !pb-20rpx */}
             <div
               style={{
                 position: 'relative',
                 zIndex: 8,
                 flexShrink: 0,
                 paddingTop: r(20),
-                paddingBottom: `calc(${r(20)} + env(safe-area-inset-bottom))`,
+                paddingBottom: welfareShow ? r(20) : r(60),
                 opacity: canClick ? 1 : 0,
                 pointerEvents: canClick ? 'auto' : 'none',
                 transition: 'opacity 0.3s ease-in-out',
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-evenly', alignItems: 'center' }}>
-                <button type="button" onClick={onClose} style={btnStyle} aria-label="結束挑戰">
+                <button type="button" onClick={onClose} className="hx-open-btn" style={btnStyle} aria-label="結束挑戰">
                   <img src="/static/images/custom-open-btn-over.png" alt="結束挑戰" style={btnImg} />
                 </button>
                 {onAgain && (
-                  <button type="button" onClick={onAgain} style={btnStyle} aria-label="再衝一次">
+                  <button type="button" onClick={handleAgainClick} className="hx-open-btn" style={btnStyle} aria-label="再衝一次">
                     <img src="/static/images/custom-open-btn-again.png" alt="再衝一次" style={btnImg} />
                   </button>
                 )}
               </div>
-              <div style={{ display: 'flex', justifyContent: 'center', paddingTop: r(10) }}>
-                <WelfareTask mode="LIMITED" onToast={onToast} />
+              <div
+                ref={welfareWrapRef}
+                style={{ display: 'flex', justifyContent: 'center', paddingTop: r(10) }}
+              >
+                <WelfareTask mode={resultWelfareMode} onToast={onToast} />
               </div>
             </div>
           </div>
@@ -418,9 +495,23 @@ export function OpenAnimation({
             95% { transform: translateY(-8px); animation-timing-function: ease-in; }
             100% { transform: translateY(0); animation-timing-function: ease-out; }
           }
+          /* 对齐旧 slide-in-blurred-top：居中由外层负责，动画只动 blur/位移/缩放 */
           @keyframes hx-title-in {
-            0% { filter: blur(20px); opacity: 0; transform: translate(-50%, -50%) translateY(-80px) scaleY(1.4) scaleX(0.4); }
-            100% { filter: blur(0); opacity: 1; transform: translate(-50%, -50%) scale(1); }
+            0% {
+              filter: blur(calc(80 * var(--rpx)));
+              opacity: 0;
+              transform: translateY(calc(-2000 * var(--rpx))) scaleY(2.5) scaleX(0.2);
+              transform-origin: 50% 0%;
+            }
+            100% {
+              filter: blur(0);
+              opacity: 1;
+              transform: translateY(0) scaleY(1) scaleX(1);
+              transform-origin: 50% 50%;
+            }
+          }
+          .hx-open-btn:active img {
+            transform: scale(0.95);
           }
           @keyframes hx-rotate-vert-center {
             0% { transform: perspective(2000px) rotateY(-180deg) scale(0); }
@@ -437,21 +528,62 @@ export function OpenAnimation({
             animation: hx-rotate-vert-center 0.8s cubic-bezier(0.455, 0.03, 0.515, 0.955) both;
             animation-delay: var(--reveal-delay, 0s);
           }
+          .hx-prize-flash {
+            animation: hx-prize-reveal 0.62s cubic-bezier(0.16, 1, 0.3, 1) both;
+            animation-delay: var(--reveal-delay, 0s);
+            position: relative;
+          }
+          .hx-prize-flash::after {
+            position: absolute;
+            inset: 0;
+            z-index: 2;
+            pointer-events: none;
+            content: '';
+            background: rgba(255, 255, 255, 0.45);
+            border-radius: calc(12 * var(--rpx));
+            animation: hx-prize-soft-veil 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            animation-delay: var(--reveal-delay, 0s);
+          }
+          @keyframes hx-prize-reveal {
+            0% { opacity: 0; transform: scale(1.7); }
+            100% { opacity: 1; transform: scale(1); }
+          }
+          @keyframes hx-prize-soft-veil {
+            0% { opacity: 1; }
+            100% { opacity: 0; }
+          }
+          .hx-prize-screen-flash {
+            position: absolute;
+            inset: 0;
+            z-index: 30;
+            pointer-events: none;
+            background: #fff;
+            animation: hx-screen-flash 0.62s ease-out both;
+          }
+          @keyframes hx-screen-flash {
+            0% { opacity: 1; }
+            28% { opacity: 0.92; }
+            100% { opacity: 0; }
+          }
           /* 高光必须在卡面下方，只露出一圈描边；z-index 盖在卡上会整卡染红 */
           .hx-prize-highlight {
             position: absolute;
             inset: calc(-10 * var(--rpx));
             overflow: hidden;
-            border-radius: calc(24 * var(--rpx));
+            border-radius: calc(20 * var(--rpx)); /* 旧 BOUNDLESS highlight */
             pointer-events: none;
             z-index: 0;
             transform: translateZ(0);
+            contain: layout style paint;
+          }
+          .hx-prize-highlight-limited {
+            border-radius: calc(24 * var(--rpx)); /* 旧 .highlight.limited */
           }
           .hx-prize-highlight::before {
             position: absolute;
             top: -50%;
             left: -50%;
-            z-index: 0;
+            z-index: -2;
             width: 200%;
             height: 200%;
             content: '';
@@ -647,36 +779,78 @@ function OpenBoundlessTicket() {
 function PrizeFlipFace({
   item,
   index,
+  mode,
+  reveal = 'flip',
   skipAnimation,
   flipped,
 }: {
   item: PayOrderDetail['list'][number]
   index: number
+  mode: PreviewPlayMode
+  reveal?: 'flip' | 'flash'
   skipAnimation: boolean
   flipped: boolean
 }) {
-  const delay = skipAnimation ? '0s' : `${(index % 15) * 0.1}s`
-  const showHighlight = flipped && (item.level === 12 || item.level >= 13)
+  const slot = index % 15
+  const delay = skipAnimation
+    ? '0s'
+    : reveal === 'flash'
+      ? `${0.12 + slot * 0.06}s`
+      : `${slot * 0.1}s`
+  // LIMITED：A=12 / First+=13；KING/BOUNDLESS：超神=6 / 歐皇=5（旧 child-prize-default-item）
+  const isLimited = mode === 'LIMITED'
+  const showHighlight = flipped && (isLimited
+    ? (item.level === 12 || item.level >= 13)
+    : (item.level === 6 || item.level === 5))
+  const highlightFirst = isLimited ? item.level === 12 : item.level === 6
+  const animClass = skipAnimation ? undefined : (reveal === 'flash' ? 'hx-prize-flash' : 'hx-prize-flip')
   return (
     <div
-      className={skipAnimation ? undefined : 'hx-prize-flip'}
+      className={animClass}
       style={{ position: 'relative', width: '100%', ['--reveal-delay' as string]: delay }}
     >
       {showHighlight && (
         <div
-          className={`hx-prize-highlight ${item.level === 12 ? 'hx-prize-highlight-first' : 'hx-prize-highlight-second'}`}
+          className={[
+            'hx-prize-highlight',
+            isLimited ? 'hx-prize-highlight-limited' : '',
+            highlightFirst ? 'hx-prize-highlight-first' : 'hx-prize-highlight-second',
+          ].filter(Boolean).join(' ')}
         />
       )}
       <div className="hx-prize-card-face" style={{ width: '100%' }}>
-        <BoundlessResultCard item={item} />
+        {isLimited
+          ? <BoundlessResultCard item={item} mode={mode} />
+          : (
+              // 魔王 flash：复用已对齐旧 child-prize-boundless 的 KingPrizeCard
+              <KingPrizeCard
+                data={{
+                  name: item.name,
+                  cover_pic: item.cover_pic,
+                  level: item.level,
+                  is_presale: 'is_presale' in item ? Number(item.is_presale) : 0,
+                }}
+                showPrice={false}
+                showProbability={false}
+                levelSize={12}
+              />
+            )}
       </div>
     </div>
   )
 }
 
 // 对齐 child-prize-boundless；宽随父级（父级 348rpx≈旧量测 174px）
-function BoundlessResultCard({ item }: { item: PayOrderDetail['list'][number] }) {
-  const theme = getLevelConfig('LIMITED', item.level)?.theme || '#000000'
+function BoundlessResultCard({
+  item,
+  mode,
+}: {
+  item: PayOrderDetail['list'][number]
+  mode: PreviewPlayMode
+}) {
+  // KING 走 BOUNDLESS 等级主题；LIMITED 仍用一番赏图标轨
+  const levelMode = mode === 'KING' ? 'KING' : 'LIMITED'
+  const theme = getLevelConfig(levelMode, item.level)?.theme || '#000000'
   return (
     <div style={{ position: 'relative', zIndex: 0, width: '100%', boxSizing: 'border-box' }}>
       <div
@@ -684,16 +858,25 @@ function BoundlessResultCard({ item }: { item: PayOrderDetail['list'][number] })
           width: '100%',
           borderRadius: r(12),
           background: '#000',
-          overflow: 'hidden',
           boxSizing: 'border-box',
         }}
       >
-        <div style={{ padding: `${r(10)} ${r(10)} 0` }}>
-          <CustomLevel mode="LIMITED" level={item.level} size={24} />
+        {/* 对齐旧 levelSize=12 + prize-card.levelRow 行盒清零 */}
+        <div style={{ padding: `${r(10)} ${r(10)} 0`, fontSize: 0, lineHeight: 0 }}>
+          <CustomLevel mode={levelMode} level={item.level} size={12} />
         </div>
-        {/* 旧 child-prize-boundless：p-6px pt-2px（字面 px） */}
+        {/* 旧 child-prize-boundless：p-6px pt-2px */}
         <div style={{ position: 'relative', padding: '2px 6px 6px' }}>
-          <div style={{ position: 'relative', zIndex: 0, width: '100%', paddingBottom: '100%' }}>
+          <div
+            style={{
+              position: 'relative',
+              zIndex: 0,
+              width: '100%',
+              height: 0,
+              paddingBottom: '100%',
+              overflow: 'hidden',
+            }}
+          >
             <div
               style={{
                 position: 'absolute',
@@ -707,29 +890,42 @@ function BoundlessResultCard({ item }: { item: PayOrderDetail['list'][number] })
                 transformOrigin: 'top right',
                 backgroundImage: `linear-gradient(to bottom, ${theme}, transparent)`,
                 zIndex: 0,
+                pointerEvents: 'none',
               }}
             />
+            {/* 对齐 KingPrizeCard / child-prize-boundless 侧边水印 */}
             <div
               aria-hidden
               style={{
                 position: 'absolute',
-                top: '50%',
-                right: r(4),
+                top: 0,
+                right: -7,
                 zIndex: 1,
+                height: '100%',
+                width: r(36),
                 opacity: 0.2,
+                overflow: 'hidden',
                 pointerEvents: 'none',
-                transform: 'translateY(-50%) rotate(90deg)',
-                transformOrigin: 'center center',
-                fontSize: r(36), // 旧 text-36rpx
-                fontWeight: 600,
-                lineHeight: 1,
-                letterSpacing: r(2),
-                color: 'transparent',
-                WebkitTextStroke: '1px #fff',
-                whiteSpace: 'nowrap',
               }}
             >
-              HUNXIANYIFAN
+              <div
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  top: 0,
+                  marginTop: r(-30),
+                  transformOrigin: 'left top',
+                  transform: `translateX(${r(36)}) rotate(90deg)`,
+                  fontSize: r(36),
+                  fontWeight: 600,
+                  lineHeight: 1,
+                  color: 'transparent',
+                  WebkitTextStroke: '1px #fff',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                HUNXIANYIFAN
+              </div>
             </div>
             <img
               src={item.cover_pic}
@@ -778,7 +974,8 @@ function BoundlessResultCard({ item }: { item: PayOrderDetail['list'][number] })
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
                 wordBreak: 'break-all',
-                color: '#111',
+                color: '#000',
+                lineHeight: 1.2,
               }}
             >
               {item.name}

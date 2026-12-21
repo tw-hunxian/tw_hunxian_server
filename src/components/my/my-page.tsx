@@ -1,6 +1,7 @@
 'use client'
 
 import type { CSSProperties } from 'react'
+import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { BottomTabbar } from '@/components/home/bottom-tabbar'
 import type { ClientUserInfo } from '@/components/auth/login-modal'
@@ -42,14 +43,15 @@ const SERVICE_LIST = [
 ]
 
 const VIP_TABS = [
-  { name: '升級有禮', icon: '/static/images/my-viptab-1.png' },
-  { name: `${POINTS_NAME}小屋`, icon: '/static/images/my-viptab-2.png' },
-  { name: '我的勛章', icon: '/static/images/my-viptab-3.png' },
-  { name: `${POINTS_NAME}商城`, icon: '/static/images/my-viptab-4.png' },
-  { name: '展館', icon: '/static/images/my-viptab-5.png' },
+  { name: '升級有禮', icon: '/static/images/my-viptab-1.png', href: '' },
+  { name: `${POINTS_NAME}小屋`, icon: '/static/images/my-viptab-2.png', href: '' },
+  { name: '我的勛章', icon: '/static/images/my-viptab-3.png', href: '/vip/medal' },
+  { name: `${POINTS_NAME}商城`, icon: '/static/images/my-viptab-4.png', href: '' },
+  { name: '展館', icon: '/static/images/my-viptab-5.png', href: '' },
 ]
 
 export function MyPage() {
+  const router = useRouter()
   const [exchangeOpen, setExchangeOpen] = useState(false)
   const [exchangeCode, setExchangeCode] = useState('')
   const [toast, setToast] = useState<string | null>(null)
@@ -219,7 +221,15 @@ export function MyPage() {
           {user && (
             <div className="grid grid-cols-5 justify-between" style={{ marginTop: r(30), paddingLeft: r(30), paddingRight: r(30), fontSize: r(24) }}>
               {VIP_TABS.map(item => (
-                <div key={item.name} className="flex flex-col items-center" style={{ gap: r(10) }} onClick={() => {}}>
+                <div
+                  key={item.name}
+                  className="flex flex-col items-center"
+                  style={{ gap: r(10) }}
+                  onClick={() => {
+                    // 未接入口保持空；我的勛章跳转对齐旧 my.vue
+                    if (item.href) router.push(item.href)
+                  }}
+                >
                   <img src={item.icon} alt="" style={{ width: r(100), height: r(100) }} />
                   <div>{item.name}</div>
                 </div>

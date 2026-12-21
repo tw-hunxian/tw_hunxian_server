@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { bigint, integer, numeric, pgTable, smallint, text, timestamp, varchar } from 'drizzle-orm/pg-core'
+import { bigint, date, index, integer, numeric, pgTable, smallint, text, timestamp, varchar } from 'drizzle-orm/pg-core'
 
 // 首页未迁移接口涉及的补充表定义；字段类型严格遵循 migration-field-types.mdc（tinyint -> smallint，datetime 可空无默认）
 
@@ -41,6 +41,7 @@ export const mhCoupon = pgTable('mh_coupon', {
   expireDay: integer('expire_day').notNull().default(0),
   usableMode: smallint('usable_mode').notNull().default(1), // 1禁用名单 2允许名单
   banLimitedIds: text('ban_limited_ids').notNull().default(''), // JSON 一番赏 id 列表
+  banKingIds: text('ban_king_ids').notNull().default(''), // JSON 魔王赏 id 列表；与 usable_mode 配合做禁用/允许
   status: smallint('status').notNull().default(0), // 0正常 1删除
   createTime: timestamp('create_time', { withTimezone: true }),
   updateTime: timestamp('update_time', { withTimezone: true }),
@@ -330,4 +331,102 @@ export const mhApiErrorLog = pgTable('mh_api_error_log', {
   stack: text('stack').notNull().default(''),
   uid: bigint('uid', { mode: 'number' }).notNull().default(0), // 未登录为 0
   createTime: timestamp('create_time', { withTimezone: true }),
+})
+
+// 魔王赏奖池；is_king=1 为登基赏品
+export const mhKingPrize = pgTable('mh_king_prize', {
+  kingPrizeId: bigint('king_prize_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_king_prize_id_seq'::regclass)`),
+  kingId: bigint('king_id', { mode: 'number' }).notNull().default(0),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull().default(0),
+  level: integer('level').notNull().default(0),
+  probability: integer('probability').notNull().default(0), // 千分位整数
+  isKing: smallint('is_king').notNull().default(0), // 1=魔王赏
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+}, t => [index('mh_king_prize_kid_idx').on(t.kingId)])
+
+// 魔王赏抽奖子单
+export const mhKingOrder = pgTable('mh_king_order', {
+  kingOrderId: bigint('king_order_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_king_order_id_seq'::regclass)`),
+  orderId: bigint('order_id', { mode: 'number' }).notNull().default(0),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  nickname: varchar('nickname', { length: 64 }).notNull().default(''),
+  avatar: varchar('avatar', { length: 255 }).notNull().default(''),
+  kingId: bigint('king_id', { mode: 'number' }).notNull().default(0),
+  kingPrizeId: bigint('king_prize_id', { mode: 'number' }).notNull().default(0),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull().default(0),
+  sortNum: bigint('sort_num', { mode: 'number' }).notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }), // 现库无 update_time
+}, t => [index('mh_king_order_kid_idx').on(t.kingId, t.kingOrderId)])
+
+// 登基成为魔王的记录
+export const mhKingRecord = pgTable('mh_king_record', {
+  kingRecordId: bigint('king_record_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_king_record_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  orderId: bigint('order_id', { mode: 'number' }).notNull().default(0),
+  kingId: bigint('king_id', { mode: 'number' }).notNull().default(0),
+  kingPrizeId: bigint('king_prize_id', { mode: 'number' }).notNull().default(0),
+  level: integer('level').notNull().default(0),
+  sortNum: bigint('sort_num', { mode: 'number' }).notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+}, t => [index('mh_king_record_kid_idx').on(t.kingId, t.kingRecordId)])
+
+// 魔王分佣流水
+export const mhKingCommission = pgTable('mh_king_commission', {
+  kingCommissionId: bigint('king_commission_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_king_commission_id_seq'::regclass)`),
+  receiveUid: bigint('receive_uid', { mode: 'number' }).notNull().default(0),
+  sourceUid: bigint('source_uid', { mode: 'number' }).notNull().default(0),
+  sourceOrderId: bigint('source_order_id', { mode: 'number' }).notNull().default(0),
+  kingRecordId: bigint('king_record_id', { mode: 'number' }).notNull().default(0),
+  kingId: bigint('king_id', { mode: 'number' }).notNull().default(0),
+  integral: bigint('integral', { mode: 'number' }).notNull().default(0), // 分
+  num: integer('num').notNull().default(0),
+  isReceive: smallint('is_receive').notNull().default(0), // 0未领 1已领
+  createTime: timestamp('create_time', { withTimezone: true }),
+}, t => [index('mh_king_commission_kid_idx').on(t.kingId, t.receiveUid)])
+
+// 头衔定义（抽赏纪录 badge_pic / 我的勛章列表）
+export const mhUserBadge = pgTable('mh_user_badge', {
+  badgeId: bigint('badge_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_user_badge_badge_id_seq'::regclass)`),
+  title: varchar('title', { length: 255 }).notNull().default('0'),
+  attrType: smallint('attr_type').notNull().default(0), // 1现金消费 2平台流水 3玩法流水 4出奖价值 5其他
+  attrSonType: smallint('attr_son_type').notNull().default(0), // 0全部 1无限…8魔王 9对对碰
+  attrValue: integer('attr_value').notNull().default(0), // 目标金额（分）
+  coverPic: varchar('cover_pic', { length: 255 }).notNull().default(''),
+  status: smallint('status').default(0), // 0正常 1删除
+  weigh: integer('weigh').notNull().default(0),
+  startTime: date('start_time'), // 活动开始
+  endTime: date('end_time'), // 活动结束
+})
+
+// 用户头衔领取 / 佩戴
+export const mhUserBadgeReceive = pgTable('mh_user_badge_receive', {
+  receiveBadgeId: bigint('receive_badge_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_user_badge_receive_receive_badge_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }),
+  badgeId: bigint('badge_id', { mode: 'number' }).notNull().default(0),
+  status: smallint('status').default(0), // 0正常 1删除
+  isTop: smallint('is_top').notNull().default(0), // 1佩戴中，对齐 BaseModel::IS_RELEASE_SHOW
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+}, t => [index('mh_user_badge_receive_uid_badge_idx').on(t.uid, t.badgeId)])
+
+// 头衔进度：用户按日消费统计
+export const mhUserBadgePrice = pgTable('mh_user_badge_price', {
+  badgePriceId: bigint('badge_price_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_user_badge_price_badge_price_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  date: date('date'),
+  attrType: smallint('attr_type'), // 玩法类型 1无限…9对对碰
+  cashPrice: integer('cash_price').notNull().default(0), // 分
+  integral: integer('integral').notNull().default(0), // 分
+  boxCoin: integer('box_coin').notNull().default(0), // 分
+  drawPrice: integer('draw_price').notNull().default(0), // 分
+}, t => [index('mh_user_badge_price_uid_date_type_idx').on(t.uid, t.date, t.attrType)])
+
+// VIP 等级规则（勛章 Tab 图标列表）
+export const mhVipRule = pgTable('mh_vip_rule', {
+  vipLevelId: bigint('vip_level_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_vip_rule_vip_level_id_seq'::regclass)`),
+  vipLevel: integer('vip_level').notNull().default(0),
+  icon: varchar('icon', { length: 255 }).notNull().default(''),
+  status: smallint('status').default(0), // 0正常 1删除
 })

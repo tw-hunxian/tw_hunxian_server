@@ -1,0 +1,253 @@
+/* 对齐 tw_user_frontend child-prize-boundless.vue */
+
+.card {
+  position: relative;
+  z-index: 0;
+  width: 100%;
+  min-width: 0;
+}
+
+.default {
+  position: relative;
+  border-radius: calc(12 * var(--rpx));
+  background: #000;
+  overflow: hidden;
+}
+
+/* 旧版 px-10rpx pt-10rpx。font-size/line-height 置 0，避免继承 16px 把行盒撑到比等级字更高 */
+.levelRow {
+  box-sizing: border-box;
+  padding: calc(10 * var(--rpx)) calc(10 * var(--rpx)) 0;
+  font-size: 0;
+  line-height: 0;
+}
+
+.imageWrap {
+  position: relative;
+  padding: 2px 6px 0;
+}
+
+/*
+ * 旧版 uni：w-full pb-100% 得到正方形。
+ * 必须 height:0，否则绝对定位的原图会把盒子按 intrinsic 高度撑开。
+ */
+.imageBox {
+  position: relative;
+  z-index: 0;
+  width: 100%;
+  height: 0;
+  padding-bottom: 100%;
+  overflow: hidden;
+}
+
+.imageBg {
+  position: absolute;
+  left: 0;
+  top: calc(6 * var(--rpx));
+  width: 100%;
+  height: 100%;
+  border-radius: calc(12 * var(--rpx));
+  opacity: 0.4;
+  transform: skewY(-12deg);
+  transform-origin: top right;
+  pointer-events: none;
+}
+
+.sideText {
+  position: absolute;
+  top: 0;
+  right: -7px;
+  height: 100%;
+  width: calc(36 * var(--rpx));
+  opacity: 0.2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sideTextInner {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin-top: calc(-30 * var(--rpx));
+  transform-origin: left top;
+  transform: translateX(calc(36 * var(--rpx))) rotate(90deg);
+  font-size: calc(36 * var(--rpx));
+  font-weight: 600;
+  line-height: 1;
+  color: transparent;
+  -webkit-text-stroke: 1px #fff;
+  white-space: nowrap;
+}
+
+.cover {
+  position: absolute !important;
+  left: 0 !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  object-fit: cover !important;
+  object-position: center center !important;
+}
+
+.presale {
+  position: absolute;
+  right: 0;
+  bottom: calc(-30 * var(--rpx));
+  z-index: 1;
+  width: 30%;
+  height: auto;
+  pointer-events: none;
+}
+
+/* 对齐 .card-prize-info */
+.info {
+  position: relative;
+  z-index: 0;
+  margin-top: calc(-22 * var(--rpx));
+  overflow: hidden;
+  border-radius: 0 0 calc(12 * var(--rpx)) calc(12 * var(--rpx));
+}
+
+.info::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  clip-path: polygon(74.67% 26.33%, 100% 35.67%, 100% 100%, 0% 100%, 0% 10%, 68.67% 0%);
+  content: '';
+  background-color: #fff;
+}
+
+.info::after {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  clip-path: polygon(73.33% 33.33%, 100% 35.67%, 100% 100%, 0% 100%, 0% 10%, 66.67% 9%);
+  content: '';
+  background-color: var(--theme-color, #000);
+}
+
+.infoBody {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  padding: calc(20 * var(--rpx)) calc(16 * var(--rpx)) 0;
+}
+
+.priceRow {
+  min-height: calc(40 * var(--rpx));
+  margin-bottom: calc(2 * var(--rpx));
+  display: flex;
+  align-items: baseline;
+  color: #000;
+  line-height: 1;
+}
+
+.priceNum {
+  font-size: calc(30 * var(--rpx));
+  font-weight: 600;
+}
+
+.priceUnit {
+  margin-left: 2px;
+  font-size: calc(14 * var(--rpx));
+}
+
+.pricePlaceholder {
+  min-height: calc(10 * var(--rpx));
+}
+
+.name {
+  font-size: calc(20 * var(--rpx));
+  font-weight: 500;
+  color: #000;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  word-break: break-all;
+  line-height: 1.2;
+  padding-bottom: calc(8 * var(--rpx));
+}
+
+.nameNoPrice {
+  font-size: calc(24 * var(--rpx));
+  margin-bottom: calc(6 * var(--rpx));
+  padding-right: 10%;
+}
+
+.arrows {
+  position: relative;
+  z-index: 1;
+}
+
+.arrow,
+.arrowFlip {
+  width: 100%;
+  height: 6px;
+  background: linear-gradient(
+    45deg,
+    transparent 4%,
+    rgba(255, 255, 255, 0.5) 4%,
+    rgba(255, 255, 255, 0.5) 8%,
+    transparent 8%,
+    transparent 12%,
+    rgba(255, 255, 255, 0.5) 12%,
+    rgba(255, 255, 255, 0.5) 16%,
+    transparent 16%,
+    transparent 20%,
+    rgba(255, 255, 255, 0.5) 20%,
+    rgba(255, 255, 255, 0.5) 24%,
+    transparent 24%,
+    transparent 28%,
+    rgba(255, 255, 255, 0.5) 28%,
+    rgba(255, 255, 255, 0.5) 32%,
+    transparent 32%,
+    transparent 36%,
+    rgba(255, 255, 255, 0.5) 36%,
+    rgba(255, 255, 255, 0.5) 40%,
+    transparent 40%,
+    transparent 44%,
+    rgba(255, 255, 255, 0.5) 44%,
+    rgba(255, 255, 255, 0.5) 48%,
+    transparent 48%,
+    transparent 52%,
+    rgba(255, 255, 255, 0.5) 52%,
+    rgba(255, 255, 255, 0.5) 56%,
+    transparent 56%,
+    transparent 60%,
+    rgba(255, 255, 255, 0.5) 60%,
+    rgba(255, 255, 255, 0.5) 64%,
+    transparent 64%
+  );
+  background-repeat: repeat-x;
+  background-size: auto 10px;
+}
+
+.arrowFlip {
+  transform: scaleY(-1);
+}
+
+/* 旧版 absolute right-10rpx top-10rpx text-16rpx */
+.probability {
+  position: absolute;
+  right: calc(10 * var(--rpx));
+  top: calc(10 * var(--rpx));
+  font-size: calc(16 * var(--rpx));
+  color: #fff;
+  line-height: 1;
+  font-weight: 500;
+  pointer-events: none;
+}

@@ -4,7 +4,7 @@ import type { ApiResult } from '@/lib/response'
 import type { BannerItem, BoxItem, CategoryTab, DanmuItem, RollHome, SortValue } from '@/types/home'
 import type { UIEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { fetchUserInfo, getStoredToken, LoginModal } from '@/components/auth/login-modal'
 import { COIN_UNIT, diyFirstClassTab, firstClassTabs } from '@/lib/home-mock'
 import { AdPopup } from './ad-popup'
@@ -20,6 +20,16 @@ import { TopBar } from './top-bar'
 import { WelfareFab } from './welfare-fab'
 
 const ALL_CATEGORY: CategoryTab = { category_id: 0, name: '全部' } // 与原 home.vue getCategoryList 头部插入「全部」一致
+const HOME_FIRST_PID_KEY = 'hx:home-first-pid' // 记住一级玩法，详情返回后仍停在该玩法
+const DETAIL_BACK_KEY = 'hx:detail-back' // 站内从首页进详情，返回时走 history.back
+
+function readSavedHomePid(): number | null {
+  const raw = sessionStorage.getItem(HOME_FIRST_PID_KEY)
+  if (raw == null) return null // 勿 Number(null)===0 误当成 DIY
+  const saved = Number(raw)
+  if (!Number.isInteger(saved) || saved === 0) return null
+  return saved
+}
 
 const PLAY_LIST_ENDPOINT: Record<number, string> = {
   1: '/api/client/boundless/lists',
@@ -91,8 +101,10 @@ export function HomePage() {
   const [vipLevel, setVipLevel] = useState(0)
   // 一级玩法切换中：对应旧版 handleFirstClassClick 的「請稍候」loading，分类返回后关闭
   const [firstSwitchPending, setFirstSwitchPending] = useState(false)
+  // SSR 无 window，勿在 useState 读 sessionStorage（会写成 0 再盖掉已存玩法）
   const [firstIndex, setFirstIndex] = useState(0)
   const [secondIndex, setSecondIndex] = useState(0)
+  const homeTabRestoredRef = useRef(false) // 客户端恢复完成前不依赖派生 pid 写回
   const [sort, setSort] = useState<SortValue>('default')
   const [searchOpen, setSearchOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
@@ -189,6 +201,28 @@ export function HomePage() {
     if (firstSwitchPending && categoryState.pid === pid) setFirstSwitchPending(false)
   }, [firstSwitchPending, categoryState.pid, pid])
 
+  // 客户端首屏恢复玩法；清掉浏览器返回残留的 detail-back 标记
+  useLayoutEffect(() => {
+    sessionStorage.removeItem(DETAIL_BACK_KEY)
+    const saved = readSavedHomePid()
+    if (saved != null) {
+      const idx = displayFirstTabs.findIndex(t => t.pid === saved)
+      if (idx >= 0) setFirstIndex(idx)
+    }
+    homeTabRestoredRef.current = true
+    // 仅挂载时恢复；VIP 插入 DIY 后由下方 effect 按 pid 对齐
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // VIP 变化导致 DIY 插入后，按已存 pid 重新对齐下标（不写 sessionStorage）
+  useEffect(() => {
+    if (!homeTabRestoredRef.current) return
+    const saved = readSavedHomePid()
+    if (saved == null) return
+    const idx = displayFirstTabs.findIndex(t => t.pid === saved)
+    if (idx >= 0) setFirstIndex(idx)
+  }, [displayFirstTabs])
+
   // 切换一级/二级分类或排序时重新加载第一页；序号递增后旧请求的结果会被丢弃
   useEffect(() => {
     const seq = ++boxSeq.current
@@ -251,12 +285,15 @@ export function HomePage() {
 
   function handleFirstChange(index: number) {
     // DIY 不切换高亮，只做校验；与旧版 handleFirstClassClick 的 pid===0 分支一致
-    if (displayFirstTabs[index]?.pid === 0) {
+    const nextPid = displayFirstTabs[index]?.pid
+    if (nextPid === 0) {
       if (vipLevel < 2) showToast('VIP2及以上用戶才能購買')
       else showToast('DIY 玩法頁尚未接入')
       return
     }
     setFirstIndex(index)
+    // 只在用户切玩法时写入，避免 mount 用默认一番赏盖掉已存 pid
+    if (nextPid != null) sessionStorage.setItem(HOME_FIRST_PID_KEY, String(nextPid))
     setFirstSwitchPending(true)
     setSecondIndex(0)
     jumpToList()
@@ -272,10 +309,13 @@ export function HomePage() {
     jumpToList()
   }
 
-  // 一番賞已接入详情；其余玩法详情页尚未迁移
+  // 一番賞 / 魔王賞已接入详情；其余玩法详情页尚未迁移
   function handleBoxClick(item: BoxItem) {
-    if (item.mode === 'LIMITED') {
-      router.push(`/limited?box_id=${item.id}`)
+    if (item.mode === 'LIMITED' || item.mode === 'KING') {
+      // 进详情前再写一次当前玩法，避免仅默认停留未点 tab 时 storage 为空
+      if (pid !== 0) sessionStorage.setItem(HOME_FIRST_PID_KEY, String(pid))
+      sessionStorage.setItem(DETAIL_BACK_KEY, '1') // 供详情返回走 back
+      router.push(item.mode === 'LIMITED' ? `/limited?box_id=${item.id}` : `/king?box_id=${item.id}`)
       return
     }
     showToast('賞品詳情頁尚未接入')

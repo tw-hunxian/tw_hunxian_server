@@ -15,6 +15,18 @@ import type { ApiResult } from '@/lib/response'
 
 const r = (value: number) => `calc(${value} * var(--rpx))`
 
+const DETAIL_BACK_KEY = 'hx:detail-back' // 首页进详情时写入；有则 back，否则回首页
+
+function handleDetailBack(router: { back: () => void, replace: (href: string) => void }) {
+  // 对齐旧页面栈：从哪个玩法进就回到哪个；深链/刷新无栈则回首页
+  if (sessionStorage.getItem(DETAIL_BACK_KEY) === '1') {
+    sessionStorage.removeItem(DETAIL_BACK_KEY)
+    router.back()
+    return
+  }
+  router.replace('/')
+}
+
 function StrokeText({
   text,
   color = '#fff',
@@ -450,7 +462,9 @@ function LimitedPageInner() {
     return (
       <div style={{ ...pageStyle, padding: 40, textAlign: 'center' }}>
         <div style={{ marginBottom: 16 }}>{errorMsg}</div>
-        <button type="button" onClick={() => router.back()}>返回</button>
+        <button type="button" onClick={() => handleDetailBack(router)}>
+          返回
+        </button>
       </div>
     )
   }
@@ -482,10 +496,7 @@ function LimitedPageInner() {
         >
           <button
             type="button"
-            onClick={() => {
-              if (window.history.length > 1) router.back()
-              else router.push('/')
-            }}
+            onClick={() => handleDetailBack(router)}
             style={{ appearance: 'none', border: 'none', background: 'transparent', padding: 0, cursor: 'pointer' }}
           >
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: r(10) }}>

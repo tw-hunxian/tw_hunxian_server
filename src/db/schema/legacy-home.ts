@@ -280,6 +280,8 @@ export const mhKing = pgTable('mh_king', {
   price: bigint('price', { mode: 'number' }).notNull().default(0),
   vipLevel: integer('vip_level').notNull().default(0),
   discountsRate: numeric('discounts_rate', { precision: 4, scale: 2, mode: 'number' }).notNull().default(0),
+  commissionRate: numeric('commission_rate', { precision: 10, scale: 2, mode: 'number' }).notNull().default(0), // 魔王佣金比例%
+  commissionExpire: integer('commission_expire').notNull().default(0), // 佣金有效抽数
   newUser: smallint('new_user').notNull().default(0),
   hotValue: integer('hot_value').notNull().default(0),
   tagText: varchar('tag_text', { length: 32 }).notNull().default(''),
@@ -290,6 +292,7 @@ export const mhKing = pgTable('mh_king', {
   isRelease: smallint('is_release').notNull().default(1),
   status: smallint('status').notNull().default(0),
   createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
 }, t => [index('mh_king_list_idx').on(t.isRelease, t.status, t.categoryId, t.weigh)])
 
 export const mhBoundless = pgTable('mh_boundless', {

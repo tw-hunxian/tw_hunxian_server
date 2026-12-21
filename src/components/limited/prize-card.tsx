@@ -25,7 +25,7 @@ export function LimitedPrizeCard({
   showPrice = true,
   showSellout = true,
   unit = '水晶',
-  levelSize = 24,
+  levelSize = 12, // 对齐旧 card-prize 默认 levelSize: 12 → 12px
 }: {
   data: LimitedPrizeCardData
   showStock?: boolean

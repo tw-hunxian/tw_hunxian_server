@@ -43,7 +43,7 @@ export const GAME_LEVELS: GameModeLevels = {
   ],
 }
 
-const NORMAL_LEVEL_MODES = ['BOUNDLESS', 'STAGES', 'CASING'] as const
+const NORMAL_LEVEL_MODES = ['BOUNDLESS', 'STAGES', 'CASING', 'KING'] as const // KING 与旧版一样走 BOUNDLESS 等级主题
 
 export function getLevelConfig(
   gameMode: BoxMode,
