@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { bigint, integer, pgTable, smallint, text, timestamp, varchar } from 'drizzle-orm/pg-core'
+import { bigint, integer, numeric, pgTable, smallint, text, timestamp, varchar } from 'drizzle-orm/pg-core'
 
 // 赏袋相关表：字段对齐 Neon test_hunxian 现库（pgloader 自 MySQL）
 
@@ -119,4 +119,29 @@ export const mhTouchOrder = pgTable('mh_touch_order', {
   sortNum: bigint('sort_num', { mode: 'number' }).notNull().default(0),
   createTime: timestamp('create_time', { withTimezone: true }),
   // 现库无 update_time（旧 PHP 插入也不写），勿加，否则 insert 会带该列报 42703
+})
+
+// DIY 奖池条目（对齐 DiyModel / mh_diy）
+export const mhDiy = pgTable('mh_diy', {
+  diyId: bigint('diy_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_diy_diy_id_seq'::regclass)`),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull().default(0),
+  isRelease: smallint('is_release').notNull().default(0), // 0下架 1上架
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+// DIY 抽奖子单（对齐 DiyOrderModel / mh_diy_order）
+export const mhDiyOrder = pgTable('mh_diy_order', {
+  diyOrderId: bigint('diy_order_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_diy_order_diy_order_id_seq'::regclass)`),
+  orderId: bigint('order_id', { mode: 'number' }).notNull().default(0),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  nickname: varchar('nickname', { length: 64 }),
+  avatar: varchar('avatar', { length: 255 }),
+  diyId: bigint('diy_id', { mode: 'number' }).notNull().default(0),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull().default(0),
+  isWishGoods: smallint('is_wish_goods').notNull().default(0), // 0保底 1心仪
+  probability: numeric('probability', { precision: 10, scale: 2, mode: 'number' }).notNull().default(0), // 展示概率%
+  createTime: timestamp('create_time', { withTimezone: true }),
+  // 现库/旧插入不写 update_time
 })

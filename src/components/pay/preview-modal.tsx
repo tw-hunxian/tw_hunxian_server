@@ -47,7 +47,7 @@ export type PayOrderDetail = {
   wish_list?: Array<{ wish_digit: number, icon: string }> // TOUCH：许愿道具列表
 }
 
-export type PreviewPlayMode = 'LIMITED' | 'KING' | 'BOUNDLESS' | 'STAGES' | 'CASING' | 'TOUCH'
+export type PreviewPlayMode = 'LIMITED' | 'KING' | 'BOUNDLESS' | 'STAGES' | 'CASING' | 'TOUCH' | 'DIY'
 
 type LimitedPreviewParams = {
   limited_box_id: number
@@ -75,12 +75,20 @@ type TouchPreviewParams = {
   num: number
 }
 
+type DiyPreviewParams = {
+  wish_id: number
+  floors_id: number
+  wish_probability: number | string
+  compute_price: number | string
+  num: number
+}
+
 type StagesPreviewParams = {
   stages_barrier_id: number
   num: number
 }
 
-type PreviewParams = LimitedPreviewParams | KingPreviewParams | BoundlessPreviewParams | CasingPreviewParams | TouchPreviewParams | StagesPreviewParams
+type PreviewParams = LimitedPreviewParams | KingPreviewParams | BoundlessPreviewParams | CasingPreviewParams | TouchPreviewParams | DiyPreviewParams | StagesPreviewParams
 
 type UsableCouponItem = {
   user_coupon_id: number
@@ -224,9 +232,11 @@ export function LimitedPreviewModal({
         ? '/api/client/casing'
         : mode === 'TOUCH'
           ? '/api/client/touch'
-          : mode === 'STAGES'
-            ? '/api/client/stages'
-            : '/api/client/limited'
+          : mode === 'DIY'
+            ? '/api/client/diy'
+            : mode === 'STAGES'
+              ? '/api/client/stages'
+              : '/api/client/limited'
 
   useEffect(() => { onCloseRef.current = onClose }, [onClose])
   useEffect(() => { onNeedLoginRef.current = onNeedLogin }, [onNeedLogin])
@@ -457,6 +467,37 @@ export function LimitedPreviewModal({
           order_id: submit.data.order_id,
           wish_list: wish.data ?? [],
         }, { skipAnimation: true })
+        onClose()
+        return
+      }
+      // DIY：payOrderDetail 返回数组；心仪 is_wish_goods→level=1000
+      if (mode === 'DIY') {
+        const detail = await authJson<Array<{
+          cover_pic: string
+          name: string
+          is_wish_goods: number
+          price: number
+          cost_price: number
+          recovery_price: number
+        }>>(`${apiBase}/payOrderDetail?order_id=${submit.data.order_id}`)
+        if (!detail.ok || !detail.data) {
+          onFail?.(detail.msg || '取得開獎結果失敗')
+          onToast(detail.msg || '取得開獎結果失敗')
+          return
+        }
+        onSuccess({
+          first: { name: '', level: 0, animation_url: '' },
+          list: detail.data.map(item => ({
+            cover_pic: item.cover_pic || '',
+            name: item.name || '',
+            level: item.is_wish_goods ? 1000 : 0,
+            level_name: '',
+            price: Number(item.price ?? 0),
+            cost_price: Number(item.cost_price ?? 0),
+            recovery_price: Number(item.recovery_price ?? 0),
+            animation_url: '',
+          })),
+        }, { skipAnimation: false }) // DIY 旧版 openSkipAnimation:false
         onClose()
         return
       }
@@ -774,11 +815,13 @@ export function LimitedPreviewModal({
             </CheckRow>
           </div>
 
-          <div style={{ paddingBottom: 10 }}>
-            <CheckRow checked={skipAnimation} onToggle={toggleSkip}>
-              跳過抽賞動畫
-            </CheckRow>
-          </div>
+          {mode !== 'DIY' && (
+            <div style={{ paddingBottom: 10 }}>
+              <CheckRow checked={skipAnimation} onToggle={toggleSkip}>
+                跳過抽賞動畫
+              </CheckRow>
+            </div>
+          )}
 
           <button
             type="button"

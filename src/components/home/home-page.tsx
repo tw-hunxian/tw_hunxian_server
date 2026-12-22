@@ -337,11 +337,11 @@ export function HomePage() {
   }
 
   function handleFirstChange(index: number) {
-    // DIY 不切换高亮，只做校验；与旧版 handleFirstClassClick 的 pid===0 分支一致
+    // DIY 不切换高亮，只做校验后跳转；与旧版 handleFirstClassClick 的 pid===0 分支一致
     const nextPid = displayFirstTabs[index]?.pid
     if (nextPid === 0) {
       if (vipLevel < 2) showToast('VIP2及以上用戶才能購買')
-      else showToast('DIY 玩法頁尚未接入')
+      else router.push('/diy')
       return
     }
     setFirstIndex(index)

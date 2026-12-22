@@ -1,0 +1,87 @@
+/* 对齐旧 diy/index.vue scoped：选中大奖封面震动 */
+.vibrate1 {
+  animation: vibrate-1 1.8s linear infinite both;
+}
+
+@keyframes vibrate-1 {
+  0% {
+    transform: translate(0);
+  }
+  20% {
+    transform: translate(-2px, 2px);
+  }
+  40% {
+    transform: translate(-2px, -2px);
+  }
+  60% {
+    transform: translate(2px, 2px);
+  }
+  80% {
+    transform: translate(2px, -2px);
+  }
+  100% {
+    transform: translate(0);
+  }
+}
+
+/* 浮窗记录面板：透明底，对齐 wd-floating-panel */
+.floatingPanel {
+  --diy-floating-z: 8;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--diy-floating-z);
+  pointer-events: none;
+}
+
+.floatingSheet {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 80vh;
+  transition: height 0.25s ease;
+  background: transparent;
+}
+
+.floatingHint {
+  pointer-events: none;
+  margin: 0 auto calc(20 * var(--rpx));
+  width: fit-content;
+  border-radius: 9999px;
+  background: #000;
+  padding: calc(6 * var(--rpx)) calc(16 * var(--rpx));
+  font-size: calc(18 * var(--rpx));
+  color: #fff;
+}
+
+.floatingTabs {
+  position: relative;
+  z-index: 0;
+  height: calc(120 * var(--rpx));
+  margin-bottom: -1px;
+  flex-shrink: 0;
+}
+
+.floatingList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background: #222222;
+  -webkit-overflow-scrolling: touch;
+}
+
+.strokeText {
+  color: #fff;
+  -webkit-text-stroke: 2px #000;
+  paint-order: stroke fill;
+  line-height: 1.2;
+}
+
+.strokeTextDark {
+  color: #fff;
+  -webkit-text-stroke: 2px #000;
+  paint-order: stroke fill;
+  line-height: 1;
+}

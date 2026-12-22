@@ -174,6 +174,7 @@ export const mhOrder = pgTable('mh_order', {
   payChannel: varchar('pay_channel', { length: 16 }).notNull().default(''),
   isPay: smallint('is_pay').notNull().default(0), // 1已支付
   payTime: timestamp('pay_time', { withTimezone: true }),
+  customData: text('custom_data'), // DIY 等玩法存 wish/floors JSON
   createTime: timestamp('create_time', { withTimezone: true }),
   updateTime: timestamp('update_time', { withTimezone: true }),
 }, t => [

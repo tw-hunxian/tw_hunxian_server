@@ -4,6 +4,7 @@ import type { CSSProperties } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { KingPrizeCard } from '@/components/king/prize-card'
 import { StagesPrizeCard } from '@/components/stages/prize-card'
+import { DiyPrizeCard } from '@/components/diy/diy-prize-card'
 import { TouchPrizeCard } from '@/components/touch/touch-prize-card'
 import { CustomLevel } from '@/components/level/custom-level'
 import type { PayOrderDetail, PreviewPlayMode } from '@/components/pay/preview-modal'
@@ -125,7 +126,7 @@ export function OpenAnimation({
   const [welfareShow, setWelfareShow] = useState(false) // 对齐旧 welfareTaskShow → pb
   const againAtRef = useRef(0) // 对齐旧 throttle(again, 1200)
   const welfareWrapRef = useRef<HTMLDivElement>(null)
-  // TOUCH 对齐旧 custom-animation：票面弹入+flip，不走 LoopBox（CASING 才借 BOUNDLESS）
+  // TOUCH/DIY 对齐旧 custom-animation：票面弹入+flip，不走 LoopBox（CASING 才借 BOUNDLESS）
   const useLoopbox = mode === 'KING' || mode === 'BOUNDLESS'
   const reveal = useLoopbox ? 'flash' : 'flip'
   const resultWelfareMode: WelfareTaskMode = welfareMode
@@ -137,7 +138,9 @@ export function OpenAnimation({
           ? 'STAGES'
           : mode === 'TOUCH'
             ? 'TOUCH'
-            : 'LIMITED')
+            : mode === 'DIY'
+              ? 'DIY'
+              : 'LIMITED')
 
   const isLastBarrier = (() => {
     if (mode !== 'STAGES' || !stagesBarrier?.list.length) return true
@@ -580,10 +583,11 @@ export function OpenAnimation({
             transform: scale(0.95);
           }
           @keyframes hx-rotate-vert-center {
-            0% { transform: perspective(2000px) rotateY(-180deg) scale(0); }
-            30% { transform: perspective(2000px) rotateY(-180deg) scale(1); }
-            60% { transform: perspective(2000px) rotateY(-180deg) scale(1); }
-            100% { transform: perspective(2000px) rotateY(0deg) scale(1); }
+            /* 对齐旧 perspective(2000rpx) */
+            0% { transform: perspective(calc(2000 * var(--rpx))) rotateY(-180deg) scale(0); }
+            30% { transform: perspective(calc(2000 * var(--rpx))) rotateY(-180deg) scale(1); }
+            60% { transform: perspective(calc(2000 * var(--rpx))) rotateY(-180deg) scale(1); }
+            100% { transform: perspective(calc(2000 * var(--rpx))) rotateY(0deg) scale(1); }
           }
           @keyframes hx-highlight-rotate {
             100% { transform: rotate(1turn); }
@@ -863,13 +867,19 @@ function PrizeFlipFace({
     : reveal === 'flash'
       ? `${0.12 + slot * 0.06}s`
       : `${slot * 0.1}s`
-  // LIMITED：A=12 / First+=13；KING/BOUNDLESS：超神=6 / 歐皇=5（旧 child-prize-default-item）
+  // LIMITED：A=12 / First+=13；KING/BOUNDLESS：超神=6 / 歐皇=5；DIY：心仪=1000
   const isLimited = mode === 'LIMITED'
-  const showHighlight = flipped && (isLimited
-    ? (item.level === 12 || item.level >= 13)
-    : (item.level === 6 || item.level === 5))
-  const highlightFirst = isLimited ? item.level === 12 : item.level === 6
+  const isDiyWish = mode === 'DIY' && item.level === 1000
+  const showHighlight = flipped && (isDiyWish
+    || (isLimited
+      ? (item.level === 12 || item.level >= 13)
+      : mode !== 'DIY' && (item.level === 6 || item.level === 5)))
+  const highlightFirst = isDiyWish || (isLimited ? item.level === 12 : item.level === 6)
+  // DIY 旧 highlight 带 limited 圆角 24rpx
+  const highlightLimited = isLimited || isDiyWish
   const animClass = skipAnimation ? undefined : (reveal === 'flash' ? 'hx-prize-flash' : 'hx-prize-flip')
+  // 对齐旧 show-back：flip 且尚未翻完时显示牌背
+  const showDiyBack = mode === 'DIY' && reveal === 'flip' && !skipAnimation && !flipped
   return (
     <div
       className={animClass}
@@ -879,12 +889,15 @@ function PrizeFlipFace({
         <div
           className={[
             'hx-prize-highlight',
-            isLimited ? 'hx-prize-highlight-limited' : '',
+            highlightLimited ? 'hx-prize-highlight-limited' : '',
             highlightFirst ? 'hx-prize-highlight-first' : 'hx-prize-highlight-second',
           ].filter(Boolean).join(' ')}
         />
       )}
-      <div className="hx-prize-card-face" style={{ width: '100%' }}>
+      <div
+        className="hx-prize-card-face"
+        style={{ width: '100%', transformStyle: showDiyBack ? 'preserve-3d' : undefined }}
+      >
         {isLimited
           ? <BoundlessResultCard item={item} mode={mode} />
           : mode === 'STAGES'
@@ -911,7 +924,16 @@ function PrizeFlipFace({
                     showPrice={false}
                   />
                 )
-              : (
+              : mode === 'DIY'
+                ? (
+                    // DIY 翻牌：对齐 child-prize-diy（含牌背）
+                    <DiyPrizeCard
+                      data={{ name: item.name, cover_pic: item.cover_pic }}
+                      showPrice={false}
+                      showBack={showDiyBack}
+                    />
+                  )
+                : (
                 // 魔王/无限 flash：复用已对齐旧 child-prize-boundless 的 KingPrizeCard
                 <KingPrizeCard
                   data={{

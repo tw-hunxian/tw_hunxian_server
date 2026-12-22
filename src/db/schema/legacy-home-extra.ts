@@ -458,6 +458,7 @@ export const mhVipRule = pgTable('mh_vip_rule', {
   vipLevelId: bigint('vip_level_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_vip_rule_vip_level_id_seq'::regclass)`),
   vipLevel: integer('vip_level').notNull().default(0),
   icon: varchar('icon', { length: 255 }).notNull().default(''),
+  diyMaxConsume: bigint('diy_max_consume', { mode: 'number' }).notNull().default(0), // DIY 可选心仪成本上限（分）；0=不限
   status: smallint('status').default(0), // 0正常 1删除
 })
 
