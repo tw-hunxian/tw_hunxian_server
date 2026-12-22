@@ -70,3 +70,53 @@ export const mhCasingBoxPrize = pgTable('mh_casing_box_prize', {
   createTime: timestamp('create_time', { withTimezone: true }),
   updateTime: timestamp('update_time', { withTimezone: true }),
 })
+
+export const mhTouchPrize = pgTable('mh_touch_prize', {
+  touchPrizeId: bigint('touch_prize_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_touch_prize_touch_prize_id_seq'::regclass)`),
+  touchId: bigint('touch_id', { mode: 'number' }).notNull(),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull(),
+  touchNum: integer('touch_num').notNull().default(0), // 0–10 碰档
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+export const mhTouchGame = pgTable('mh_touch_game', {
+  touchGameId: bigint('touch_game_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_touch_game_touch_game_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull(),
+  orderId: bigint('order_id', { mode: 'number' }).notNull(),
+  touchId: bigint('touch_id', { mode: 'number' }).notNull(),
+  wishDigit: integer('wish_digit').notNull().default(0), // 0未许愿 1–11
+  touchNum: integer('touch_num').notNull().default(0), // 已碰对数
+  cardNum: integer('card_num').notNull().default(0), // 可拆包次数
+  isEnd: smallint('is_end').notNull().default(0), // 0进行中 1结束
+  endTime: timestamp('end_time', { withTimezone: true }),
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+export const mhTouchGameRecord = pgTable('mh_touch_game_record', {
+  touchGameRecordId: bigint('touch_game_record_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_touch_game_record_touch_game_record_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull(),
+  touchGameId: bigint('touch_game_id', { mode: 'number' }).notNull(),
+  touchNum: integer('touch_num').notNull().default(0), // 牌面 1–11
+  sortNum: integer('sort_num').notNull().default(0), // 宫格 1–9
+  isTouch: smallint('is_touch').notNull().default(0), // 0未碰 1已碰
+  mark: varchar('mark', { length: 64 }).notNull().default(''), // smallerId-largerId
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+export const mhTouchOrder = pgTable('mh_touch_order', {
+  touchOrderId: bigint('touch_order_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_touch_order_touch_order_id_seq'::regclass)`),
+  orderId: bigint('order_id', { mode: 'number' }).notNull(),
+  uid: bigint('uid', { mode: 'number' }).notNull(),
+  nickname: varchar('nickname', { length: 64 }),
+  avatar: varchar('avatar', { length: 255 }),
+  touchId: bigint('touch_id', { mode: 'number' }).notNull(),
+  touchPrizeId: bigint('touch_prize_id', { mode: 'number' }).notNull(),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull(),
+  sortNum: bigint('sort_num', { mode: 'number' }).notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+  // 现库无 update_time（旧 PHP 插入也不写），勿加，否则 insert 会带该列报 42703
+})

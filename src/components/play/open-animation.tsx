@@ -4,6 +4,7 @@ import type { CSSProperties } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { KingPrizeCard } from '@/components/king/prize-card'
 import { StagesPrizeCard } from '@/components/stages/prize-card'
+import { TouchPrizeCard } from '@/components/touch/touch-prize-card'
 import { CustomLevel } from '@/components/level/custom-level'
 import type { PayOrderDetail, PreviewPlayMode } from '@/components/pay/preview-modal'
 import {
@@ -124,10 +125,19 @@ export function OpenAnimation({
   const [welfareShow, setWelfareShow] = useState(false) // 对齐旧 welfareTaskShow → pb
   const againAtRef = useRef(0) // 对齐旧 throttle(again, 1200)
   const welfareWrapRef = useRef<HTMLDivElement>(null)
-  const useLoopbox = mode === 'KING' || mode === 'BOUNDLESS' // STAGES 不走 LoopBox
+  // TOUCH 对齐旧 custom-animation：票面弹入+flip，不走 LoopBox（CASING 才借 BOUNDLESS）
+  const useLoopbox = mode === 'KING' || mode === 'BOUNDLESS'
   const reveal = useLoopbox ? 'flash' : 'flip'
   const resultWelfareMode: WelfareTaskMode = welfareMode
-    ?? (mode === 'KING' ? 'KING' : mode === 'BOUNDLESS' ? 'BOUNDLESS' : mode === 'STAGES' ? 'STAGES' : 'LIMITED')
+    ?? (mode === 'KING'
+      ? 'KING'
+      : mode === 'BOUNDLESS'
+        ? 'BOUNDLESS'
+        : mode === 'STAGES'
+          ? 'STAGES'
+          : mode === 'TOUCH'
+            ? 'TOUCH'
+            : 'LIMITED')
 
   const isLastBarrier = (() => {
     if (mode !== 'STAGES' || !stagesBarrier?.list.length) return true
@@ -893,7 +903,15 @@ function PrizeFlipFace({
                   levelSize={12}
                 />
               )
-            : (
+            : mode === 'TOUCH'
+              ? (
+                  // 对对碰翻牌：对齐 child-prize-touch（无等级角标）
+                  <TouchPrizeCard
+                    data={{ name: item.name, cover_pic: item.cover_pic }}
+                    showPrice={false}
+                  />
+                )
+              : (
                 // 魔王/无限 flash：复用已对齐旧 child-prize-boundless 的 KingPrizeCard
                 <KingPrizeCard
                   data={{

@@ -1,0 +1,331 @@
+/* 对齐旧 pagesA/pages/touch/index.vue scoped 动画 */
+
+.wishDigitMove {
+  position: fixed;
+  z-index: 10;
+  animation: wish-digit-move 1s cubic-bezier(0.47, 0, 0.745, 0.715) both reverse;
+  animation-delay: 2s;
+}
+
+@keyframes wish-digit-move {
+  to {
+    margin-right: calc(-115 * var(--rpx));
+    transform: translate(-50vw, 30vh);
+  }
+}
+
+.wishDigitShake {
+  animation: fade-in-fwd 2s cubic-bezier(0.39, 0.575, 0.565, 1) both;
+}
+
+@keyframes fade-in-fwd {
+  0% {
+    opacity: 0;
+    transform: scale(3);
+  }
+  80% {
+    opacity: 1;
+    transform: scale(1.5);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.wishDigitRotate {
+  animation: wish-digit-rotate 6s linear infinite;
+}
+
+@keyframes wish-digit-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.wishDigitRotateStar {
+  animation: wish-digit-rotate-star 2s linear infinite;
+}
+
+@keyframes wish-digit-rotate-star {
+  from {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(0.2);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.cardMoveBag {
+  position: absolute;
+  z-index: 9;
+  transform: translate(var(--move-bag-x), var(--move-bag-y)) scale(0.2);
+  animation: card-move-bag 0.5s cubic-bezier(0.47, 0, 0.745, 0.715) both;
+}
+
+@keyframes card-move-bag {
+  to {
+    z-index: 0;
+    transform: unset;
+  }
+}
+
+.cardMovePond {
+  position: absolute;
+  z-index: 1;
+  transform: unset;
+  animation: card-move-pond 0.5s cubic-bezier(0.47, 0, 0.745, 0.715) both;
+}
+
+@keyframes card-move-pond {
+  80% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--move-pond-x), var(--move-pond-y)) scale(0.2);
+  }
+}
+
+.cardNopick {
+  animation: card-nopick 0.8s linear both;
+}
+
+@keyframes card-nopick {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  10%,
+  30%,
+  50%,
+  70% {
+    transform: translateX(-5px);
+  }
+  20%,
+  40%,
+  60% {
+    transform: translateX(10px);
+  }
+  80% {
+    transform: translateX(4px);
+  }
+  90% {
+    transform: translateX(-4px);
+  }
+}
+
+.packCardComplete {
+  animation: pack-card-complete 0.1s cubic-bezier(0.47, 0, 0.745, 0.715) both;
+  animation-delay: 0.8s;
+}
+
+@keyframes pack-card-complete {
+  to {
+    opacity: 0;
+  }
+}
+
+.packCardTop {
+  opacity: 1;
+  transform-origin: center bottom;
+  animation: rotate-out-2-ccw 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+  animation-delay: 0.9s;
+}
+
+@keyframes rotate-out-2-ccw {
+  0% {
+    transform: scale3d(1, 1, 1);
+  }
+  30% {
+    transform: scale3d(1, 1.25, 1);
+  }
+  40% {
+    transform: scale3d(1.25, 0.75, 1);
+  }
+  50% {
+    transform: scale3d(1, 1.15, 1);
+  }
+  75% {
+    transform: scale3d(1, 1, 1);
+  }
+  85% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(0, -60px);
+  }
+}
+
+.packCardBottom {
+  transform-origin: center top;
+  animation: rotate-out-2-cw 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+  animation-delay: 0.9s;
+}
+
+@keyframes rotate-out-2-cw {
+  0% {
+    transform: scale3d(1, 1, 1);
+  }
+  30% {
+    transform: scale3d(1, 1.25, 1);
+  }
+  40% {
+    transform: scale3d(1.25, 0.75, 1);
+  }
+  50% {
+    transform: scale3d(1, 1.15, 1);
+  }
+  75% {
+    transform: scale3d(1, 1, 1);
+  }
+  85% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(0, 60px);
+  }
+}
+
+.touchDigitItemShow {
+  animation: touch-digit-item-show 0.5s linear both;
+}
+
+@keyframes touch-digit-item-show {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.touchDigitItemMove {
+  position: absolute;
+  z-index: 1;
+  animation: touch-digit-move 1s cubic-bezier(0.47, 0, 0.745, 0.715) both reverse;
+}
+
+@keyframes touch-digit-move {
+  to {
+    z-index: 9;
+    transform: scale(4) translate(-50vw, -100vh);
+  }
+}
+
+.touchDispelAnimation {
+  position: absolute;
+  z-index: 10;
+  animation: touch-dispel-animation 0.5s cubic-bezier(0.47, 0, 0.745, 0.715) both;
+}
+
+@keyframes touch-dispel-animation {
+  0% {
+    transform: scale3d(2, 2, 2);
+  }
+  30% {
+    transform: scale3d(1.25, 0.75, 1);
+  }
+  40% {
+    transform: scale3d(0.75, 1.25, 1);
+  }
+  50% {
+    transform: scale3d(1.15, 0.85, 1);
+  }
+  65% {
+    transform: scale3d(0.95, 1.05, 1);
+  }
+  75% {
+    opacity: 1;
+    transform: scale3d(1.05, 0.95, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+.touchXxxAnimation {
+  opacity: 0;
+  animation: touch-xxx-animation 1s cubic-bezier(0.47, 0, 0.745, 0.715) both;
+  animation-delay: 1.5s;
+}
+
+@keyframes touch-xxx-animation {
+  0%,
+  100% {
+    opacity: 0;
+    transform: rotate(0deg);
+    transform-origin: 50% 100%;
+  }
+  10% {
+    opacity: 1;
+    transform: rotate(2deg);
+  }
+  20%,
+  40%,
+  60% {
+    transform: rotate(-4deg);
+  }
+  30%,
+  50%,
+  70% {
+    transform: rotate(4deg);
+  }
+  80% {
+    transform: rotate(-2deg);
+  }
+  90% {
+    transform: rotate(2deg);
+  }
+}
+
+.webpAnimation {
+  animation: zoomInDown 1.5s both;
+}
+
+@keyframes zoomInDown {
+  0% {
+    opacity: 0.7;
+    transform: translateY(-1200px) scale(0.7);
+  }
+  50% {
+    opacity: 0.7;
+    transform: translateY(-50%) scale(0.7);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-50%) scale(1.3);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-50%) scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: translateY(-50%) scale(1.3);
+  }
+  86% {
+    opacity: 1;
+    transform: translateY(-50%) scale(1);
+  }
+  94% {
+    opacity: 1;
+    transform: translateY(-50%) scale(1.3);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(-50%) scale(1);
+  }
+}
+
+.strokeText {
+  color: #fff;
+  -webkit-text-stroke: 2px #000;
+  paint-order: stroke fill;
+}

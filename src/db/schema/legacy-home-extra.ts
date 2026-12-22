@@ -45,6 +45,7 @@ export const mhCoupon = pgTable('mh_coupon', {
   banCasingIds: text('ban_casing_ids').notNull().default(''), // JSON 盒中盒 id 列表；与 usable_mode 配合做禁用/允许
   banKingIds: text('ban_king_ids').notNull().default(''), // JSON 魔王赏 id 列表；与 usable_mode 配合做禁用/允许
   banStagesIds: text('ban_stages_ids').notNull().default(''), // JSON 闯关赏 id 列表；与 usable_mode 配合做禁用/允许
+  banTouchIds: text('ban_touch_ids').notNull().default(''), // JSON 对对碰 id 列表；与 usable_mode 配合做禁用/允许
   status: smallint('status').notNull().default(0), // 0正常 1删除
   createTime: timestamp('create_time', { withTimezone: true }),
   updateTime: timestamp('update_time', { withTimezone: true }),
