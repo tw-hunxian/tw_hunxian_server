@@ -130,6 +130,26 @@ export const mhUserDayPlayExpenditure = pgTable('mh_user_day_play_expenditure', 
   updateTime: timestamp('update_time', { withTimezone: true }),
 })
 
+// 奶补发放记录；C 端流水补历史 type=4
+export const mhMilkSubsidyRecord = pgTable('mh_milk_subsidy_record', {
+  milkSubsidyRecordId: bigint('milk_subsidy_record_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_milk_subsidy_record_milk_subsidy_record_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  adminId: bigint('admin_id', { mode: 'number' }).notNull().default(0),
+  type: smallint('type').notNull().default(0), // 1日补 2周补 3商城补 4流水补
+  coinType: smallint('coin_type').notNull().default(1), // 1平台币 2积分 3盲盒币
+  rewardType: smallint('reward_type').notNull().default(1), // 1百分比 2商品 3次数
+  rate: numeric('rate', { precision: 10, scale: 2, mode: 'number' }).notNull().default(0),
+  totalProfit: bigint('total_profit', { mode: 'number' }).notNull().default(0), // 利润/流水基数，分
+  totalPrice: bigint('total_price', { mode: 'number' }).notNull().default(0), // 总流水，分
+  milkSubsidyIntegral: bigint('milk_subsidy_integral', { mode: 'number' }).notNull().default(0), // 发放金额，分
+  startTime: date('start_time'),
+  endTime: date('end_time'),
+  actionTime: date('action_time'), // 业务日
+  customData: text('custom_data'),
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+})
+
 // 平台币流水；source_id=2 购买一番赏抵扣
 export const mhIntegralLog = pgTable('mh_integral_log', {
   integralLogId: bigint('integral_log_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_integral_log_integral_log_id_seq'::regclass)`),
@@ -459,7 +479,39 @@ export const mhVipRule = pgTable('mh_vip_rule', {
   vipLevel: integer('vip_level').notNull().default(0),
   icon: varchar('icon', { length: 255 }).notNull().default(''),
   diyMaxConsume: bigint('diy_max_consume', { mode: 'number' }).notNull().default(0), // DIY 可选心仪成本上限（分）；0=不限
+  dayPointsExchangeNum: integer('day_points_exchange_num').notNull().default(0), // 每日积分商城可兑换次数，0不限
   status: smallint('status').default(0), // 0正常 1删除
+})
+
+// VIP 积分商城商品
+export const mhPointsMall = pgTable('mh_points_mall', {
+  pointsMallId: bigint('points_mall_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_points_mall_points_mall_id_seq'::regclass)`),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull().default(0), // 商品 id 或优惠券 id
+  stock: integer('stock').notNull().default(0),
+  vipLevel: integer('vip_level').notNull().default(0), // 可购买等级
+  shelfStatus: smallint('shelf_status').notNull().default(0), // 0下架 1上架
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  weigh: integer('weigh').notNull().default(0),
+  price: integer('price').notNull().default(0), // 分；优惠券售价
+  coverPic: varchar('cover_pic', { length: 255 }).notNull().default(''),
+  bigPic: varchar('big_pic', { length: 255 }).notNull().default(''),
+  type: smallint('type').notNull().default(0), // 0商品 1优惠券
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+// 积分商城订单
+export const mhPointsMallOrder = pgTable('mh_points_mall_order', {
+  pointsMallOrderId: bigint('points_mall_order_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_points_mall_order_points_mall_order_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  orderNo: varchar('order_no', { length: 60 }).notNull().default(''),
+  mallPointsId: bigint('mall_points_id', { mode: 'number' }).notNull().default(0),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull().default(0),
+  type: smallint('type').notNull().default(0), // 0商品 1优惠券
+  isPay: smallint('is_pay').notNull().default(0), // 1已支付
+  points: integer('points').notNull().default(0), // 支付积分，分
+  num: integer('num').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
 })
 
 // 闯关赏关卡
@@ -555,3 +607,136 @@ export const mhStagesFinishRecord = pgTable('mh_stages_finish_record', {
   stagesId: bigint('stages_id', { mode: 'number' }).notNull().default(0),
   createTime: timestamp('create_time', { withTimezone: true }),
 }, t => [index('mh_stages_finish_record_sid_time_idx').on(t.stagesId, t.createTime)])
+
+// VIP 每日奖励；reward_type 0积分 2优惠券
+export const mhVipDailyReward = pgTable('mh_vip_daily_reward', {
+  vipDailyRewardId: bigint('vip_daily_reward_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_vip_daily_reward_vip_daily_reward_id_seq'::regclass)`),
+  vipLevel: integer('vip_level').notNull().default(0),
+  rewardType: smallint('reward_type').notNull().default(0), // 0积分 2优惠券
+  rewardValue: integer('reward_value').notNull().default(0), // 积分分 / 券 id
+  num: integer('num').notNull().default(1),
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+// 任务；task_category 1基础 2富游；task_type 1每日 2每周
+export const mhTask = pgTable('mh_task', {
+  taskId: bigint('task_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_task_task_id_seq'::regclass)`),
+  name: varchar('name', { length: 255 }).notNull().default(''),
+  icon: varchar('icon', { length: 255 }).notNull().default(''),
+  taskCategory: smallint('task_category').notNull().default(1), // 1基础 2富游
+  taskType: smallint('task_type').notNull().default(1), // 1每日 2每周
+  conditionType: smallint('condition_type').notNull().default(0), // 0现金 1次数 2等级次数 3平台币
+  conditionValue: integer('condition_value').notNull().default(0),
+  boxType: smallint('box_type').notNull().default(0), // 0全部 1无限…
+  boxLevel: integer('box_level').notNull().default(0), // 0全部
+  introduce: varchar('introduce', { length: 255 }),
+  expandId: bigint('expand_id', { mode: 'number' }).notNull().default(0), // 富游 monopoly_id
+  startDate: date('start_date'),
+  endDate: date('end_date'),
+  isRelease: smallint('is_release').notNull().default(0), // 0下架 1上架
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+export const mhTaskReward = pgTable('mh_task_reward', {
+  taskRewardId: bigint('task_reward_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_task_reward_task_reward_id_seq'::regclass)`),
+  taskId: bigint('task_id', { mode: 'number' }).notNull().default(0),
+  rewardType: smallint('reward_type').notNull().default(0), // 0积分 1商品 2券 3平台币 4步数
+  rewardValue: integer('reward_value').notNull().default(0),
+  num: integer('num').notNull().default(1),
+  status: smallint('status').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+export const mhTaskRewardReceiveLog = pgTable('mh_task_reward_receive_log', {
+  taskReceiveLogId: bigint('task_receive_log_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_task_reward_receive_log_task_receive_log_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  taskId: bigint('task_id', { mode: 'number' }).notNull().default(0),
+  sourceId: smallint('source_id').notNull().default(0), // 0广告 1客服 2资料 3VIP等级 4VIP每日 5每日任务 6每周任务
+  value: integer('value').notNull().default(0), // VIP 等级等
+  rewardType: smallint('reward_type').notNull().default(0),
+  rewardValue: integer('reward_value').notNull().default(0),
+  num: integer('num').notNull().default(1),
+  createTime: timestamp('create_time', { withTimezone: true }),
+})
+
+// 大富翁用户行动次数；任务发步数写入
+export const mhMonopolyUser = pgTable('mh_monopoly_user', {
+  monopolyUserId: bigint('monopoly_user_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_monopoly_user_monopoly_user_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  monopolyId: bigint('monopoly_id', { mode: 'number' }).notNull().default(0),
+  monopolyNum: integer('monopoly_num').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+export const mhMonopolyStepLog = pgTable('mh_monopoly_step_log', {
+  monopolyStepLogId: bigint('monopoly_step_log_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_monopoly_step_log_monopoly_step_log_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  taskId: bigint('task_id', { mode: 'number' }).notNull().default(0),
+  type: smallint('type').notNull().default(1), // 1加 2减
+  before: integer('before').notNull().default(0),
+  after: integer('after').notNull().default(0),
+  num: integer('num').notNull().default(0),
+  sourceId: integer('source_id').notNull().default(0),
+  introduce: text('introduce'),
+  boundlessId: bigint('boundless_id', { mode: 'number' }).notNull().default(0),
+  monopolyId: bigint('monopoly_id', { mode: 'number' }).notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+})
+
+// 玩家单局落点；status=0 待结算奖励（前进/后退链）
+export const mhMonopolyUserGame = pgTable('mh_monopoly_user_game', {
+  gameId: bigint('game_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_monopoly_user_game_game_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  monopolyId: bigint('monopoly_id', { mode: 'number' }).notNull().default(0),
+  diceNum: integer('dice_num'),
+  totalGrid: integer('total_grid'),
+  thisGrid: integer('this_grid'),
+  points: integer('points'),
+  gameOver: smallint('game_over').notNull().default(0), // 0否 1已结束
+  status: smallint('status').notNull().default(0), // 0未结算 1已结算
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+// 大富翁玩法奖励流水
+export const mhMonopolyLog = pgTable('mh_monopoly_log', {
+  monopolyLogId: bigint('monopoly_log_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_monopoly_log_monopoly_log_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  monopolyId: bigint('monopoly_id', { mode: 'number' }).notNull().default(0),
+  gameId: bigint('game_id', { mode: 'number' }),
+  gridNum: integer('grid_num'),
+  diceNum: integer('dice_num'),
+  type: smallint('type').notNull().default(0), // 0无 1前进 2后退 3积分 4平台币 5商品 6券 7次数 8无限赏 9盲盒币
+  value: integer('value').notNull().default(0),
+  num: integer('num').notNull().default(0),
+  points: integer('points').notNull().default(0),
+  pointsNum: integer('points_num'),
+  integralNum: integer('integral_num'),
+  price: integer('price'),
+  costPrice: integer('cost_price'),
+  recoveryPrice: integer('recovery_price'),
+  couponId: bigint('coupon_id', { mode: 'number' }),
+  boxCoinNum: integer('box_coin_num').notNull().default(0),
+  lotteryNum: integer('lottery_num').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+  date: date('date'),
+})
+
+// 大富翁奖励的无限赏免费抽次数
+export const mhMonopolyLottery = pgTable('mh_monopoly_lottery', {
+  lotteryId: bigint('lottery_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_monopoly_lottery_lottery_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  monopolyId: bigint('monopoly_id', { mode: 'number' }),
+  activityId: bigint('activity_id', { mode: 'number' }),
+  lotteryNum: integer('lottery_num'),
+  type: smallint('type'), // 8 无限赏
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})

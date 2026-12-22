@@ -1,5 +1,6 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { getStoredToken } from '@/components/auth/login-modal'
 import type { ApiResult } from '@/lib/response'
@@ -52,12 +53,12 @@ function hasMilkSubsidyPlayType(playTypeCsv: string, playType: number) {
 export function WelfareTask({
   mode,
   className,
-  onToast,
 }: {
   mode: WelfareTaskMode
   className?: string
-  onToast?: (msg: string) => void
+  onToast?: (msg: string) => void // 保留兼容；跳转 /rebate 后不再 toast
 }) {
+  const router = useRouter()
   const [rule, setRule] = useState<UserFlowRule | null>(null)
 
   useEffect(() => {
@@ -117,7 +118,7 @@ export function WelfareTask({
     >
       <button
         type="button"
-        onClick={() => onToast?.('返利詳情即將開放')}
+        onClick={() => router.push('/rebate')}
         style={{
           boxSizing: 'border-box',
           height: r(134),

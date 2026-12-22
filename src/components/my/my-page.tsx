@@ -37,14 +37,14 @@ const SERVICE_LIST = [
   { name: '贈送記錄', icon: '/static/images/my-other-1.png', permission: 'GIVE' as const },
   { name: '收貨地址', icon: '/static/images/my-other-2.png' },
   { name: '兌換碼', icon: '/static/images/my-other-3.png', action: 'exchange' as const },
-  { name: '優惠券', icon: '/static/images/my-other-4.png' },
+  { name: '優惠券', icon: '/static/images/my-other-4.png', href: '/coupon' },
   { name: '流水排行', icon: '/static/images/my-other-5.png' },
   { name: '心願訂單', icon: '/static/images/my-other-6.png' },
 ]
 
 const VIP_TABS = [
   { name: '升級有禮', icon: '/static/images/my-viptab-1.png', href: '' },
-  { name: `${POINTS_NAME}小屋`, icon: '/static/images/my-viptab-2.png', href: '' },
+  { name: `${POINTS_NAME}小屋`, icon: '/static/images/my-viptab-2.png', href: '/vip/points' },
   { name: '我的勛章', icon: '/static/images/my-viptab-3.png', href: '/vip/medal' },
   { name: `${POINTS_NAME}商城`, icon: '/static/images/my-viptab-4.png', href: '' },
   { name: '展館', icon: '/static/images/my-viptab-5.png', href: '' },
@@ -78,7 +78,11 @@ export function MyPage() {
   // 未登录时点击入口不做任何操作（与旧版一致，仅登录后可用）
   function handleServiceClick(item: (typeof SERVICE_LIST)[number]) {
     if (!user) return
-    if (item.action === 'exchange') setExchangeOpen(true)
+    if (item.action === 'exchange') {
+      setExchangeOpen(true)
+      return
+    }
+    if (item.href) router.push(item.href)
   }
 
   function handleCopyCode() {
@@ -204,7 +208,11 @@ export function MyPage() {
                   {formatNumber(user.integral)}
                 </div>
                 <div className="grid grid-cols-2 font-semibold text-black" style={{ gap: r(20), fontSize: r(24) }}>
-                  <div className="rounded-full bg-white text-center" style={{ width: r(150), paddingTop: r(16), paddingBottom: r(16) }}>
+                  <div
+                    className="cursor-pointer rounded-full bg-white text-center"
+                    style={{ width: r(150), paddingTop: r(16), paddingBottom: r(16) }}
+                    onClick={() => router.push('/rebate')}
+                  >
                     每日紅利
                   </div>
                   {PERM.RECHARGE_SWITCH && (

@@ -65,6 +65,7 @@ export interface ClientUserInfo {
   vip_level: number
   user_identity?: number // 0普通 1营销 2主播，赏袋权限判断用
   integral: number
+  points?: number // 积分（B点），积分小屋展示
   game_coin: number
   badge_id?: number // 当前佩戴头衔
   badge_pic?: string

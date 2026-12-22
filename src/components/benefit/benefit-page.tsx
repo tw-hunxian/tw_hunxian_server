@@ -29,11 +29,11 @@ interface BenefitEntry {
 // 入口顺序与切图对齐旧版 benefit.vue；已迁子页走 url，其余仍 toast
 const BENEFIT_LIST: BenefitEntry[] = [
   { title: 'Roll房', icon: '/static/images/benefit-roll.png', permission: 'ROLL_ENTER', url: '/roll/list' },
-  { title: '每日紅利', icon: '/static/images/benefit-mrhl.png' },
-  { title: '優惠券', icon: '/static/images/benefit-yhq.png' },
-  { title: '積分小屋', icon: '/static/images/benefit-jfxw.png' },
+  { title: '每日紅利', icon: '/static/images/benefit-mrhl.png', url: '/rebate' },
+  { title: '優惠券', icon: '/static/images/benefit-yhq.png', url: '/coupon' },
+  { title: '積分小屋', icon: '/static/images/benefit-jfxw.png', url: '/vip/points' },
   { title: '大富翁', icon: '/static/images/benefit-dfw.png', permission: 'MONOPOLY_SWITCH' },
-  { title: '積分商城', icon: '/static/images/benefit-jfsc.png' },
+  { title: '積分商城', icon: '/static/images/benefit-jfsc.png', url: '/vip/mall' },
 ]
 
 async function fetchClientApi<T>(path: string, headers?: Record<string, string>): Promise<T | null> {
@@ -87,7 +87,7 @@ export function BenefitPage() {
     toastTimer.current = setTimeout(() => setToast(null), 1500)
   }
 
-  // 大富翁：先登录，再调 lists 校验活动；子页未迁，成功仅 toast（旧版成功后 push 大富翁页）
+  // 大富翁：先登录，再调 lists 校验活动；成功后进 /monopoly
   async function handleMonopoly() {
     const token = getStoredToken()
     if (!token) {
@@ -103,7 +103,7 @@ export function BenefitPage() {
       })
       const body = (await res.json()) as ApiResult<unknown>
       if (body.code === 0) {
-        showToast('大富翁頁尚未接入')
+        router.push('/monopoly')
         return
       }
       // 开关关闭 / 无活动时不跳转，把后端文案提示出来

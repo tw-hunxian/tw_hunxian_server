@@ -123,6 +123,10 @@ function BoundlessPageInner() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const boundlessId = Number(searchParams.get('box_id') || searchParams.get('boundless_id') || 0)
+  const [monopolyFreeTimes, setMonopolyFreeTimes] = useState(
+    () => Number(searchParams.get('activity_num') || 0),
+  )
+  const monopolyLogId = Number(searchParams.get('monopoly_log_id') || 0)
 
   const [detail, setDetail] = useState<BoundlessDetail | null>(null)
   const [loading, setLoading] = useState(true)
@@ -140,7 +144,11 @@ function BoundlessPageInner() {
   const [recordLoading, setRecordLoading] = useState(false)
   const [recordLoadingMore, setRecordLoadingMore] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
-  const [previewParams, setPreviewParams] = useState<{ boundless_id: number, num: number } | null>(null)
+  const [previewParams, setPreviewParams] = useState<{
+    boundless_id: number
+    num: number
+    monopoly_log_id?: number
+  } | null>(null)
   const [animOpen, setAnimOpen] = useState(false)
   const [skipAnim, setSkipAnim] = useState(false)
   const [prizeResult, setPrizeResult] = useState<PayOrderDetail | null>(null)
@@ -305,7 +313,11 @@ function BoundlessPageInner() {
 
   function startPreview(num: number) {
     if (boundlessId < 1) return
-    setPreviewParams({ boundless_id: boundlessId, num })
+    setPreviewParams({
+      boundless_id: boundlessId,
+      num,
+      ...(monopolyFreeTimes > 0 && monopolyLogId > 0 ? { monopoly_log_id: monopolyLogId } : {}),
+    })
     setPreviewOpen(true)
   }
 
@@ -739,9 +751,9 @@ function BoundlessPageInner() {
               </button>
             ))}
           </div>
-          {detail.box.free_lottery_num > 0 && (
+          {(detail.box.free_lottery_num > 0 || monopolyFreeTimes > 0) && (
             <div style={{ position: 'relative', paddingBottom: r(20), textAlign: 'center', fontSize: r(20), fontWeight: 600, color: '#000' }}>
-              {`- 可用免費抽數${detail.box.free_lottery_num} -`}
+              {`- 可用免費抽數${monopolyFreeTimes > 0 ? monopolyFreeTimes : detail.box.free_lottery_num} -`}
             </div>
           )}
         </div>
@@ -763,6 +775,9 @@ function BoundlessPageInner() {
           setSkipAnim(meta.skipAnimation)
           setPrizeResult(result)
           setAnimOpen(true)
+          if (monopolyFreeTimes > 0 && previewParams) {
+            setMonopolyFreeTimes(n => Math.max(0, n - previewParams.num))
+          }
           void refreshAfterPay()
         }}
       />

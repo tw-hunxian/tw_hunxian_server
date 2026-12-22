@@ -1,0 +1,17 @@
+.ruleFinish {
+  color: transparent;
+  background-image: linear-gradient(to right, #000, #5ac725, #d4f1c6, #5ac725, #000);
+  -webkit-background-clip: text;
+  background-clip: text;
+  background-size: 200% 100%;
+  animation: rebate-text-style-1 8s infinite linear;
+}
+
+@keyframes rebate-text-style-1 {
+  0% {
+    background-position: 600% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}

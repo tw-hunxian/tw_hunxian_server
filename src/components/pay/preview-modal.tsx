@@ -47,7 +47,7 @@ export type PayOrderDetail = {
   wish_list?: Array<{ wish_digit: number, icon: string }> // TOUCH：许愿道具列表
 }
 
-export type PreviewPlayMode = 'LIMITED' | 'KING' | 'BOUNDLESS' | 'STAGES' | 'CASING' | 'TOUCH' | 'DIY'
+export type PreviewPlayMode = 'LIMITED' | 'KING' | 'BOUNDLESS' | 'STAGES' | 'CASING' | 'TOUCH' | 'DIY' | 'MALL_POINTS'
 
 type LimitedPreviewParams = {
   limited_box_id: number
@@ -63,6 +63,7 @@ type KingPreviewParams = {
 type BoundlessPreviewParams = {
   boundless_id: number
   num: number
+  monopoly_log_id?: number // 大富翁免费抽；有值时走 /api/client/monopoly
 }
 
 type CasingPreviewParams = {
@@ -88,7 +89,12 @@ type StagesPreviewParams = {
   num: number
 }
 
-type PreviewParams = LimitedPreviewParams | KingPreviewParams | BoundlessPreviewParams | CasingPreviewParams | TouchPreviewParams | DiyPreviewParams | StagesPreviewParams
+type MallPointsPreviewParams = {
+  points_mall_id: number
+  num: number
+}
+
+type PreviewParams = LimitedPreviewParams | KingPreviewParams | BoundlessPreviewParams | CasingPreviewParams | TouchPreviewParams | DiyPreviewParams | StagesPreviewParams | MallPointsPreviewParams
 
 type UsableCouponItem = {
   user_coupon_id: number
@@ -224,19 +230,27 @@ export function LimitedPreviewModal({
   const onNeedLoginRef = useRef(onNeedLogin)
   const onToastRef = useRef(onToast)
   const isStagesOther = mode === 'STAGES' && barrierNum > 1
+  const isMonopolyFree = mode === 'BOUNDLESS'
+    && !!params
+    && 'monopoly_log_id' in params
+    && Number((params as BoundlessPreviewParams).monopoly_log_id) > 0
   const apiBase = mode === 'KING'
     ? '/api/client/king'
-    : mode === 'BOUNDLESS'
-      ? '/api/client/boundless'
-      : mode === 'CASING'
-        ? '/api/client/casing'
-        : mode === 'TOUCH'
-          ? '/api/client/touch'
-          : mode === 'DIY'
-            ? '/api/client/diy'
-            : mode === 'STAGES'
-              ? '/api/client/stages'
-              : '/api/client/limited'
+    : isMonopolyFree
+      ? '/api/client/monopoly'
+      : mode === 'BOUNDLESS'
+        ? '/api/client/boundless'
+        : mode === 'CASING'
+          ? '/api/client/casing'
+          : mode === 'TOUCH'
+            ? '/api/client/touch'
+            : mode === 'DIY'
+              ? '/api/client/diy'
+              : mode === 'STAGES'
+                ? '/api/client/stages'
+                : mode === 'MALL_POINTS'
+                  ? '/api/client/mallPoints'
+                  : '/api/client/limited'
 
   useEffect(() => { onCloseRef.current = onClose }, [onClose])
   useEffect(() => { onNeedLoginRef.current = onNeedLogin }, [onNeedLogin])
@@ -249,12 +263,13 @@ export function LimitedPreviewModal({
     }
     setAgreed(readBool(AGREED_KEY, true))
     setSkipAnimation(readBool(SKIP_ANIM_KEY, false))
-    setIsIntegral(1)
+    // 大富翁免费抽固定走免费通道（isIntegral=3）
+    setIsIntegral(isMonopolyFree ? 3 : 1)
     setSelectedCouponId(0)
     setSelectedCouponName('')
     setCouponList([])
     setCouponPickerOpen(false)
-  }, [open])
+  }, [open, isMonopolyFree])
 
   useEffect(() => {
     if (!open || !params) {
@@ -451,6 +466,12 @@ export function LimitedPreviewModal({
         onToast('暫僅支援平台幣支付')
         return
       }
+      // 积分商城：无开奖动画 / payOrderDetail，旧版 order:undefined
+      if (mode === 'MALL_POINTS') {
+        onSuccess({ list: [], first: {} }, { skipAnimation: true })
+        onClose()
+        return
+      }
       // 对对碰支付成功后拉许愿列表，不走 payOrderDetail
       if (mode === 'TOUCH') {
         const wish = await authJson<Array<{ wish_digit: number, icon: string }>>(
@@ -501,8 +522,10 @@ export function LimitedPreviewModal({
         onClose()
         return
       }
+      // 大富翁免费抽也写 boundless_order，开奖详情仍走无限赏 payOrderDetail
+      const detailBase = isMonopolyFree ? '/api/client/boundless' : apiBase
       const detail = await authJson<PayOrderDetail>(
-        `${apiBase}/payOrderDetail?order_id=${submit.data.order_id}`,
+        `${detailBase}/payOrderDetail?order_id=${submit.data.order_id}`,
       )
       if (!detail.ok || !detail.data) {
         onFail?.(detail.msg || '取得開獎結果失敗')
@@ -815,7 +838,7 @@ export function LimitedPreviewModal({
             </CheckRow>
           </div>
 
-          {mode !== 'DIY' && (
+          {mode !== 'DIY' && mode !== 'MALL_POINTS' && (
             <div style={{ paddingBottom: 10 }}>
               <CheckRow checked={skipAnimation} onToggle={toggleSkip}>
                 跳過抽賞動畫

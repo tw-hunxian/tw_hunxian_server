@@ -1,5 +1,5 @@
 import 'server-only'
-import { and, desc, eq, lte, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, lte, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import { mhBoundless, mhCasing, mhCoupon, mhKing, mhLimited, mhStages, mhTouch, mhUserCoupons } from '@/db/schema'
 import { fenToYuan } from '@/lib/client/format'
@@ -191,4 +191,76 @@ export async function listUsableCoupons(args: {
   }))
 
   return { page, page_size: pageSize, total, list }
+}
+
+export type UserCouponListItem = {
+  name: string
+  attr_type: number
+  attr_value: number
+  min_price: number
+  expire_time: number
+  status: number
+}
+
+// 1:1 迁移自 UserCouponsModel::clientUserCoupons + UserController::userCoupons
+export async function listUserCoupons(args: {
+  uid: number
+  status: number
+  page: number
+  pageSize: number
+}) {
+  const page = Math.max(1, args.page)
+  const pageSize = Math.min(50, Math.max(10, args.pageSize))
+  const status = args.status
+
+  await expireUserCoupons(args.uid)
+
+  const where = and(
+    eq(mhUserCoupons.uid, args.uid),
+    eq(mhUserCoupons.status, status),
+  )
+
+  const [totalRow] = await db
+    .select({ c: count() })
+    .from(mhUserCoupons)
+    .leftJoin(mhCoupon, eq(mhCoupon.couponId, mhUserCoupons.couponId))
+    .where(where)
+
+  // status：0 待使用按过期升序；1 已使用按更新降序；2 已过期按过期降序；再按 user_coupon_id 降序
+  const primaryOrder = status === 0
+    ? asc(mhUserCoupons.expireTime)
+    : status === 1
+      ? desc(mhUserCoupons.updateTime)
+      : status === 2
+        ? desc(mhUserCoupons.expireTime)
+        : desc(mhUserCoupons.userCouponId)
+
+  const rows = await db
+    .select({
+      name: mhCoupon.name,
+      attrType: mhCoupon.attrType,
+      attrValue: mhCoupon.attrValue,
+      minPrice: mhCoupon.minPrice,
+      expireTime: mhUserCoupons.expireTime,
+      status: mhUserCoupons.status,
+    })
+    .from(mhUserCoupons)
+    .leftJoin(mhCoupon, eq(mhCoupon.couponId, mhUserCoupons.couponId))
+    .where(where)
+    .orderBy(primaryOrder, desc(mhUserCoupons.userCouponId))
+    .offset((page - 1) * pageSize)
+    .limit(pageSize)
+
+  const list: UserCouponListItem[] = rows.map(item => ({
+    name: item.name ?? '',
+    attr_type: Number(item.attrType ?? 0),
+    attr_value: Number(item.attrType) === 1
+      ? fenToYuan(item.attrValue)
+      : Number(item.attrValue ?? 0),
+    min_price: fenToYuan(item.minPrice),
+    expire_time: Number(item.expireTime ?? 0),
+    status: Number(item.status ?? 0),
+  }))
+
+  return { page, page_size: pageSize, total: Number(totalRow?.c ?? 0), list }
 }

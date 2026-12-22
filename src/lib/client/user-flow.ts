@@ -1,9 +1,9 @@
-import { and, asc, desc, eq, gt, lte } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, lte } from 'drizzle-orm'
 import { db } from '@/db'
-import { mhMilkSubsidyRule, mhUserDayPlayExpenditure } from '@/db/schema'
+import { mhMilkSubsidyRecord, mhMilkSubsidyRule, mhUserDayPlayExpenditure } from '@/db/schema'
 import { getConfigValue } from '@/lib/client/boxes'
 import { fenToYuan } from '@/lib/client/format'
-import { getHongKongDateString } from '@/lib/common/hong-kong-time'
+import { getHongKongDateString, toHongKongTimestamp } from '@/lib/common/hong-kong-time'
 
 const PRICE_MILK_SUBSIDY_TYPE = 4 // 流水补，与 MilkSubsidyModel::PRICE_MILK_SUBSIDY_TYPE 一致
 const STATUS_NORMAL = 0
@@ -125,5 +125,59 @@ export async function getUserFlowRuleList(uid: number): Promise<UserFlowRule> {
     coin_type: coinType,
     next_grade_diff: nextGradeDiffYuan,
     milk_subsidy_play_type: playType,
+  }
+}
+
+function formatHongKongTime(date: Date | string | null | undefined): string {
+  if (!date) return ''
+  const d = date instanceof Date ? date : new Date(date)
+  if (Number.isNaN(d.getTime())) return ''
+  return toHongKongTimestamp(d).replace('T', ' ').slice(0, 19) // YYYY-MM-DD HH:mm:ss
+}
+
+export type UserFlowHistoryItem = {
+  integral: number
+  coin_type: number
+  create_time: string
+}
+
+// 1:1 迁移自 MilkSubsidyRecordModel::getClientList + UserController::getUserFlowList
+export async function getUserFlowList(
+  uid: number,
+  page: number,
+  pageSize: number,
+): Promise<{ total: number, page: number, page_size: number, list: UserFlowHistoryItem[] }> {
+  const where = and(
+    eq(mhMilkSubsidyRecord.uid, uid),
+    eq(mhMilkSubsidyRecord.type, PRICE_MILK_SUBSIDY_TYPE),
+    eq(mhMilkSubsidyRecord.status, STATUS_NORMAL),
+  )
+
+  const [totalRow] = await db
+    .select({ c: count() })
+    .from(mhMilkSubsidyRecord)
+    .where(where)
+
+  const rows = await db
+    .select({
+      integral: mhMilkSubsidyRecord.milkSubsidyIntegral,
+      coinType: mhMilkSubsidyRecord.coinType,
+      createTime: mhMilkSubsidyRecord.createTime,
+    })
+    .from(mhMilkSubsidyRecord)
+    .where(where)
+    .orderBy(desc(mhMilkSubsidyRecord.milkSubsidyRecordId))
+    .offset((page - 1) * pageSize)
+    .limit(pageSize)
+
+  return {
+    total: Number(totalRow?.c ?? 0),
+    page,
+    page_size: pageSize,
+    list: rows.map(item => ({
+      integral: fenToYuan(item.integral),
+      coin_type: Number(item.coinType ?? 0),
+      create_time: formatHongKongTime(item.createTime),
+    })),
   }
 }
