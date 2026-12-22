@@ -46,3 +46,27 @@ export const mhCasingBox = pgTable('mh_casing_box', {
   createTime: timestamp('create_time', { withTimezone: true }),
   updateTime: timestamp('update_time', { withTimezone: true }),
 })
+
+export const mhCasingPrize = pgTable('mh_casing_prize', {
+  casingPrizeId: bigint('casing_prize_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_casing_prize_casing_prize_id_seq'::regclass)`),
+  casingId: bigint('casing_id', { mode: 'number' }).notNull(),
+  attrType: smallint('attr_type').notNull(), // 1商品 2箱子
+  attrValue: bigint('attr_value', { mode: 'number' }).notNull(),
+  level: integer('level').notNull().default(0),
+  probability: integer('probability').notNull().default(0),
+  status: smallint('status').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+export const mhCasingBoxPrize = pgTable('mh_casing_box_prize', {
+  casingBoxPrizeId: bigint('casing_box_prize_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_casing_box_prize_casing_box_prize_id_seq'::regclass)`),
+  casingId: bigint('casing_id', { mode: 'number' }).notNull().default(0),
+  casingBoxId: bigint('casing_box_id', { mode: 'number' }).notNull(),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull(),
+  level: integer('level').notNull().default(0),
+  probability: integer('probability').notNull().default(0),
+  status: smallint('status').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})

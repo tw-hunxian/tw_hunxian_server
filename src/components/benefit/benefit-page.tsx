@@ -2,6 +2,7 @@
 
 import type { ApiResult } from '@/lib/response'
 import type { BannerItem } from '@/types/home'
+import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getStoredToken, LoginModal } from '@/components/auth/login-modal'
 import { BottomTabbar } from '@/components/home/bottom-tabbar'
@@ -21,11 +22,13 @@ interface BenefitEntry {
   icon: string
   /** 有值时按 initConfig 开关显隐，与旧版 usePermission 一致 */
   permission?: 'ROLL_ENTER' | 'MONOPOLY_SWITCH'
+  /** 已迁子页路径；无则 toast 占位 */
+  url?: string
 }
 
-// 入口顺序与切图对齐旧版 benefit.vue；子页未迁，点击仅 toast
+// 入口顺序与切图对齐旧版 benefit.vue；已迁子页走 url，其余仍 toast
 const BENEFIT_LIST: BenefitEntry[] = [
-  { title: 'Roll房', icon: '/static/images/benefit-roll.png', permission: 'ROLL_ENTER' },
+  { title: 'Roll房', icon: '/static/images/benefit-roll.png', permission: 'ROLL_ENTER', url: '/roll/list' },
   { title: '每日紅利', icon: '/static/images/benefit-mrhl.png' },
   { title: '優惠券', icon: '/static/images/benefit-yhq.png' },
   { title: '積分小屋', icon: '/static/images/benefit-jfxw.png' },
@@ -45,6 +48,7 @@ async function fetchClientApi<T>(path: string, headers?: Record<string, string>)
 }
 
 export function BenefitPage() {
+  const router = useRouter()
   const [banners, setBanners] = useState<BannerItem[]>([])
   const [initConfig, setInitConfig] = useState<InitConfig | null>(null)
   const [toast, setToast] = useState<string | null>(null)
@@ -116,6 +120,10 @@ export function BenefitPage() {
   function handleMenuClick(item: BenefitEntry) {
     if (item.permission === 'MONOPOLY_SWITCH') {
       void handleMonopoly()
+      return
+    }
+    if (item.url) {
+      router.push(item.url)
       return
     }
     showToast(`${item.title}頁尚未接入`)

@@ -42,6 +42,7 @@ export const mhCoupon = pgTable('mh_coupon', {
   usableMode: smallint('usable_mode').notNull().default(1), // 1禁用名单 2允许名单
   banBoundlessIds: text('ban_boundless_ids').notNull().default(''), // JSON 无限赏 id 列表；与 usable_mode 配合做禁用/允许
   banLimitedIds: text('ban_limited_ids').notNull().default(''), // JSON 一番赏 id 列表
+  banCasingIds: text('ban_casing_ids').notNull().default(''), // JSON 盒中盒 id 列表；与 usable_mode 配合做禁用/允许
   banKingIds: text('ban_king_ids').notNull().default(''), // JSON 魔王赏 id 列表；与 usable_mode 配合做禁用/允许
   banStagesIds: text('ban_stages_ids').notNull().default(''), // JSON 闯关赏 id 列表；与 usable_mode 配合做禁用/允许
   status: smallint('status').notNull().default(0), // 0正常 1删除

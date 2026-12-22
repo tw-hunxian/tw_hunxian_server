@@ -362,9 +362,9 @@ export function HomePage() {
     jumpToList()
   }
 
-  // 一番賞 / 魔王賞 / 無限賞 / 闖關賞已接入详情；其余玩法详情页尚未迁移
+  // 一番賞 / 魔王賞 / 無限賞 / 闖關賞 / 盒中盒已接入详情；其余玩法详情页尚未迁移
   function handleBoxClick(item: BoxItem) {
-    if (item.mode === 'LIMITED' || item.mode === 'KING' || item.mode === 'BOUNDLESS' || item.mode === 'STAGES') {
+    if (item.mode === 'LIMITED' || item.mode === 'KING' || item.mode === 'BOUNDLESS' || item.mode === 'STAGES' || item.mode === 'CASING') {
       // 进详情前再写一次当前玩法，避免仅默认停留未点 tab 时 storage 为空
       if (pid !== 0) sessionStorage.setItem(HOME_FIRST_PID_KEY, String(pid))
       sessionStorage.setItem(DETAIL_BACK_KEY, '1') // 供详情返回走 back
@@ -375,7 +375,9 @@ export function HomePage() {
           ? `/king?box_id=${item.id}`
           : item.mode === 'BOUNDLESS'
             ? `/boundless?box_id=${item.id}`
-            : `/stages?box_id=${item.id}`
+            : item.mode === 'CASING'
+              ? `/casing?box_id=${item.id}`
+              : `/stages?box_id=${item.id}`
       router.push(href)
       return
     }

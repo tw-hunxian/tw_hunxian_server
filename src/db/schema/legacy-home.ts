@@ -144,6 +144,14 @@ export const mhJoinRoll = pgTable('mh_join_roll', {
   index('mh_join_roll_roll_idx').on(t.rollId),
 ])
 
+// 特殊身份用户每日创建 ROLL 房回收价额度（分）；无记录时回退 config user_quota
+export const mhRollLimit = pgTable('mh_roll_limit', {
+  rollLimitId: bigint('roll_limit_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_roll_limit_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  dailyLimitMoney: bigint('daily_limit_money', { mode: 'number' }).notNull().default(0), // 分
+  createTime: timestamp('create_time', { withTimezone: true }),
+})
+
 // 订单：流水校验 + 一番赏下单共用；字段对齐旧 OrderModel
 export const mhOrder = pgTable('mh_order', {
   orderId: bigint('order_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_order_id_seq'::regclass)`),

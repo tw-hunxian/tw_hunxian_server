@@ -1,7 +1,7 @@
 import 'server-only'
 import { and, desc, eq, lte, sql } from 'drizzle-orm'
 import { db } from '@/db'
-import { mhBoundless, mhCoupon, mhKing, mhLimited, mhStages, mhUserCoupons } from '@/db/schema'
+import { mhBoundless, mhCasing, mhCoupon, mhKing, mhLimited, mhStages, mhUserCoupons } from '@/db/schema'
 import { fenToYuan } from '@/lib/client/format'
 import { getHongKongNow } from '@/lib/common/hong-kong-time'
 
@@ -55,9 +55,9 @@ function couponUsableForPlay(
 
 async function resolvePlayPrice(sourceId: number, id: number, num: number): Promise<{
   priceFen: number
-  banField: 'ban_boundless_ids' | 'ban_limited_ids' | 'ban_king_ids' | 'ban_stages_ids' | null
+  banField: 'ban_boundless_ids' | 'ban_limited_ids' | 'ban_casing_ids' | 'ban_king_ids' | 'ban_stages_ids' | null
 }> {
-  // source_id：1无限 2一番 5闯关 8魔王
+  // source_id：1无限 2一番 5闯关 6盒中盒 8魔王
   if (sourceId === 1) {
     const [row] = await db
       .select({ price: mhBoundless.price, discountsRate: mhBoundless.discountsRate })
@@ -85,6 +85,15 @@ async function resolvePlayPrice(sourceId: number, id: number, num: number): Prom
       .limit(1)
     if (!row) return { priceFen: 0, banField: 'ban_stages_ids' }
     return { priceFen: Number(row.price) * num, banField: 'ban_stages_ids' }
+  }
+  if (sourceId === 6) {
+    const [row] = await db
+      .select({ price: mhCasing.price, discountsRate: mhCasing.discountsRate })
+      .from(mhCasing)
+      .where(eq(mhCasing.casingId, id))
+      .limit(1)
+    if (!row || Number(row.discountsRate ?? 0) > 0) return { priceFen: 0, banField: 'ban_casing_ids' }
+    return { priceFen: Number(row.price) * num, banField: 'ban_casing_ids' }
   }
   if (sourceId === 8) {
     const [row] = await db
@@ -128,6 +137,7 @@ export async function listUsableCoupons(args: {
       usableMode: mhCoupon.usableMode,
       banBoundlessIds: mhCoupon.banBoundlessIds,
       banLimitedIds: mhCoupon.banLimitedIds,
+      banCasingIds: mhCoupon.banCasingIds,
       banKingIds: mhCoupon.banKingIds,
       banStagesIds: mhCoupon.banStagesIds,
     })
@@ -144,11 +154,13 @@ export async function listUsableCoupons(args: {
   const filtered = rows.filter((row) => {
     const banRaw = banField === 'ban_boundless_ids'
       ? row.banBoundlessIds
-      : banField === 'ban_king_ids'
-        ? row.banKingIds
-        : banField === 'ban_stages_ids'
-          ? row.banStagesIds
-          : row.banLimitedIds
+      : banField === 'ban_casing_ids'
+        ? row.banCasingIds
+        : banField === 'ban_king_ids'
+          ? row.banKingIds
+          : banField === 'ban_stages_ids'
+            ? row.banStagesIds
+            : row.banLimitedIds
     return couponUsableForPlay(Number(row.usableMode ?? 0), parseBanIds(banRaw), args.id)
   })
 

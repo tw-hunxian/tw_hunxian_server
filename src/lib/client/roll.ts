@@ -1,22 +1,52 @@
 import 'server-only'
-import { and, count, countDistinct, desc, eq, gte, inArray, lte, sql, sum } from 'drizzle-orm'
+import { and, count, countDistinct, desc, eq, gte, inArray, like, lte, ne, or, sql, sum } from 'drizzle-orm'
 import { db } from '@/db'
-import { mhCoupon, mhGoods, mhJoinRoll, mhOrder, mhRoll, mhRollPrize, mhUser } from '@/db/schema'
+import {
+  mhCoupon,
+  mhGoods,
+  mhJoinRoll,
+  mhOrder,
+  mhPrizeBag,
+  mhRoll,
+  mhRollLimit,
+  mhRollPrize,
+  mhUser,
+} from '@/db/schema'
 import { getConfigValue } from '@/lib/client/boxes'
 import { fenToYuan, getFullPath, getSourceDomainName, yuanToFen } from '@/lib/client/format'
 import { buildRedisKey, getRedis } from '@/lib/common/redis'
-import { getHongKongNow } from '@/lib/common/hong-kong-time'
+import {
+  dbTimestampGte,
+  dbTimestampLte,
+  getHongKongDateString,
+  getHongKongNow,
+  parseHongKongDatetimeLocal,
+  toHongKongTimestamp,
+} from '@/lib/common/hong-kong-time'
 
+const ROLL_STATUS_NORMAL = 0
 const ROLL_STATUS_DELETE = 1
 const ROLL_IS_RELEASE_SHOW = 1
+const ROLL_IS_RELEASE_HIDE = 0
 const ROLL_IS_OPEN = 1
+const ROLL_IS_REJECT_AUDIT = 0
+const ROLL_IS_REJECT_YES = 1
+const ROLL_IS_REJECT_PASS = 2
 const PRIZE_ATTR_GOODS = 1
 const PRIZE_ATTR_COUPON = 2
 const ATTR_TYPE_PASSWORD = 1
 const ORDER_IS_PAY_YES = 1
+const BAG_ACTION_NORMAL = 0
+const BAG_ACTION_GOODSBOX = 7
+const BAG_ACTION_ROLL = 10 // 创建 ROLL 房占用
 // 流水计入的玩法 source_id，与旧 OrderModel whereIn 一致（不含商城 3 / 大富翁 10 等）
 const FLOW_SOURCE_IDS = [1, 2, 4, 5, 6, 7, 8, 9]
 const CODE_CHARS = 'AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz0123456789'
+
+// 对齐旧 validatePassword：4–10 位字母数字（前端另有 6–30 提示，提交仍以后端为准）
+function validateRollPassword(password: string): boolean {
+  return /^[a-zA-Z\d]{4,10}$/.test(password)
+}
 
 function formatHongKongTime(date: Date | null): string {
   if (!date) return ''
@@ -501,4 +531,371 @@ export async function getWinningRecord(uid: number, rollId: number, page: number
   )
 
   return { page, page_size: pageSize, total: Number(totalRow?.c ?? 0), list }
+}
+
+// GET lists：1:1 迁移自 RollController::lists + RollModel::getClientRollList + RollService::listsHandle
+export async function getRollLists(
+  uid: number,
+  page: number,
+  pageSize: number,
+  action: number,
+  keyword: string,
+) {
+  const isShowOpenRoll = Number(await getConfigValue('is_show_open_roll', '0'))
+  if (!isShowOpenRoll) return { total: 0, list: [] as const }
+
+  const now = getHongKongNow()
+  const conds = [
+    eq(mhRoll.isRelease, ROLL_IS_RELEASE_SHOW),
+    eq(mhRoll.isReject, ROLL_IS_REJECT_PASS),
+    eq(mhRoll.status, ROLL_STATUS_NORMAL),
+  ]
+  if (action === 0) conds.push(sql`${mhRoll.startTime} > ${toHongKongTimestamp(now)}::timestamptz`)
+  else if (action === 1) {
+    conds.push(sql`${mhRoll.startTime} < ${toHongKongTimestamp(now)}::timestamptz`)
+    conds.push(sql`${mhRoll.endTime} > ${toHongKongTimestamp(now)}::timestamptz`)
+  }
+  else if (action === 2) conds.push(sql`${mhRoll.endTime} < ${toHongKongTimestamp(now)}::timestamptz`)
+
+  const kw = keyword.trim()
+  if (kw) {
+    conds.push(or(
+      like(mhRoll.title, `%${kw}%`),
+      like(mhUser.nickname, `%${kw}%`),
+    )!)
+  }
+
+  const whereClause = and(...conds)
+  const [totalRow] = await db
+    .select({ c: count() })
+    .from(mhRoll)
+    .leftJoin(mhUser, eq(mhUser.uid, mhRoll.uid))
+    .where(whereClause)
+
+  const rows = await db
+    .select({
+      roll_id: mhRoll.rollId,
+      uid: mhRoll.uid,
+      title: mhRoll.title,
+      cover_pic: mhRoll.coverPic,
+      start_time: mhRoll.startTime,
+      end_time: mhRoll.endTime,
+      attr_type: mhRoll.attrType,
+      is_official: mhRoll.isOfficial,
+      nickname: mhUser.nickname,
+    })
+    .from(mhRoll)
+    .leftJoin(mhUser, eq(mhUser.uid, mhRoll.uid))
+    .where(whereClause)
+    .orderBy(desc(mhRoll.isOfficial), desc(mhRoll.createTime))
+    .limit(pageSize)
+    .offset(pageSize * (page - 1))
+
+  const domain = await getSourceDomainName()
+  const list = []
+  for (const val of rows) {
+    const prizeRows = await db
+      .select({
+        goods_id: mhGoods.goodsId,
+        name: mhGoods.name,
+        cover_pic: mhGoods.coverPic,
+      })
+      .from(mhRollPrize)
+      .leftJoin(mhGoods, eq(mhGoods.goodsId, mhRollPrize.attrValue))
+      .where(and(eq(mhRollPrize.rollId, val.roll_id), eq(mhRollPrize.attrType, PRIZE_ATTR_GOODS)))
+      .orderBy(desc(mhGoods.recoveryPrice))
+
+    const [prizeNumRow] = await db
+      .select({ n: sum(mhRollPrize.num) })
+      .from(mhRollPrize)
+      .where(eq(mhRollPrize.rollId, val.roll_id))
+
+    let isJoin = 0
+    if (uid > 0) {
+      const [joined] = await db
+        .select({ id: mhJoinRoll.joinRollId })
+        .from(mhJoinRoll)
+        .where(and(eq(mhJoinRoll.uid, uid), eq(mhJoinRoll.rollId, val.roll_id)))
+        .limit(1)
+      isJoin = joined ? 1 : 0
+    }
+
+    list.push({
+      roll_id: val.roll_id,
+      uid: val.uid,
+      title: val.title,
+      cover_pic: getFullPath(val.cover_pic, domain),
+      start_time: formatHongKongTime(val.start_time),
+      end_time: formatHongKongTime(val.end_time),
+      attr_type: val.attr_type,
+      is_official: val.is_official,
+      nickname: val.nickname ?? '',
+      // 与旧列表前端 `action === '1'` 字符串比较对齐（query 入参常为字符串）
+      action: String(action),
+      prize_num: String(Number(prizeNumRow?.n ?? 0)),
+      is_join: isJoin,
+      top_list: prizeRows.map(item => ({
+        goods_id: item.goods_id ?? 0,
+        name: item.name ?? '',
+        cover_pic: getFullPath(item.cover_pic, domain),
+      })),
+    })
+  }
+
+  return { total: Number(totalRow?.c ?? 0), list }
+}
+
+// GET createRecord：1:1 迁移自 RollController::createRecord + RollModel::getCreateRecord
+export async function getCreateRecord(uid: number, page: number, pageSize: number) {
+  const [totalRow] = await db
+    .select({ c: count() })
+    .from(mhRoll)
+    .where(eq(mhRoll.uid, uid))
+
+  const rows = await db
+    .select({
+      roll_id: mhRoll.rollId,
+      title: mhRoll.title,
+      start_time: mhRoll.startTime,
+      end_time: mhRoll.endTime,
+      attr_type: mhRoll.attrType,
+      attr_value: mhRoll.attrValue,
+      is_open: mhRoll.isOpen,
+      is_release: mhRoll.isRelease,
+      is_reject: mhRoll.isReject,
+      create_time: mhRoll.createTime,
+    })
+    .from(mhRoll)
+    .where(eq(mhRoll.uid, uid))
+    .orderBy(desc(mhRoll.createTime))
+    .limit(pageSize)
+    .offset(pageSize * (page - 1))
+
+  const now = getHongKongNow()
+  const list = rows.map((item) => {
+    let action = 0
+    if (item.start_time && item.start_time > now) action = 0
+    else if (item.start_time && item.end_time && item.start_time < now && item.end_time > now) action = 1
+    else if (item.end_time && item.end_time < now) action = 2
+    return {
+      roll_id: item.roll_id,
+      title: item.title,
+      start_time: formatHongKongTime(item.start_time),
+      end_time: formatHongKongTime(item.end_time),
+      attr_type: item.attr_type,
+      attr_value: item.attr_value,
+      is_open: item.is_open,
+      is_release: item.is_release,
+      is_reject: item.is_reject,
+      create_time: formatHongKongTime(item.create_time),
+      action,
+    }
+  })
+
+  return { page, page_size: pageSize, total: Number(totalRow?.c ?? 0), list }
+}
+
+export class RollCreateError extends Error {
+  constructor(message: string) {
+    super(message)
+  }
+}
+
+export type CreateRollInput = {
+  title: string
+  start_time: string
+  end_time: string
+  attr_type: number
+  attr_value: string
+  desc: string
+  order_prize: string
+}
+
+// POST create：1:1 迁移自 RollController::create
+export async function createRoll(
+  uid: number,
+  userIdentity: number,
+  vipLevel: number,
+  avatar: string,
+  input: CreateRollInput,
+) {
+  const isShowOpenRoll = Number(await getConfigValue('is_show_open_roll', '0'))
+  if (!isShowOpenRoll) throw new RollCreateError('系統繁忙，請稍後重試。800000')
+
+  const isOpenRoll = userIdentity > 0
+    ? Number(await getConfigValue('is_open_roll', '0'))
+    : Number(await getConfigValue('is_common_open_roll', '0'))
+  if (!isOpenRoll) throw new RollCreateError('系統繁忙，請稍後重試。800001')
+
+  const rollVisibleLevel = Number(await getConfigValue('roll_visible_level', '0'))
+  if (userIdentity === 0 && rollVisibleLevel > vipLevel) {
+    throw new RollCreateError('系統繁忙，請稍後重試。800002')
+  }
+
+  const startTime = parseHongKongDatetimeLocal(input.start_time)
+  const endTime = parseHongKongDatetimeLocal(input.end_time)
+  if (!startTime || !endTime) throw new RollCreateError('開始時間應小於結束時間')
+  if (startTime >= endTime) throw new RollCreateError('開始時間應小於結束時間')
+
+  if (input.attr_type === ATTR_TYPE_PASSWORD && !validateRollPassword(input.attr_value)) {
+    throw new RollCreateError('密碼格式有誤')
+  }
+
+  const redis = getRedis()
+  const lockKey = buildRedisKey(`user:submit:limit:${uid}`)
+  const lockRet = await redis.incr(lockKey)
+  if (lockRet === 1) await redis.expire(lockKey, 5)
+  else throw new RollCreateError('操作頻繁，請稍後重試')
+
+  try {
+    const now = getHongKongNow()
+    let totalRecovery = 0
+    let dailyLimitMoney = 0
+
+    if (userIdentity > 0) {
+      const [limitRow] = await db
+        .select({ daily_limit_money: mhRollLimit.dailyLimitMoney })
+        .from(mhRollLimit)
+        .where(eq(mhRollLimit.uid, uid))
+        .limit(1)
+      if (limitRow?.daily_limit_money) {
+        dailyLimitMoney = Number(limitRow.daily_limit_money)
+      }
+      else {
+        dailyLimitMoney = yuanToFen(await getConfigValue('user_quota', '0'))
+      }
+
+      const day = getHongKongDateString(now)
+      const dayStart = parseHongKongDatetimeLocal(`${day} 00:00:00`)!
+      const dayEnd = parseHongKongDatetimeLocal(`${day} 23:59:59`)!
+      const [usedRow] = await db
+        .select({
+          total_recovery: sql<number>`coalesce(sum(${mhGoods.recoveryPrice} * ${mhRollPrize.num}), 0)`.mapWith(Number),
+        })
+        .from(mhRoll)
+        .leftJoin(mhRollPrize, eq(mhRollPrize.rollId, mhRoll.rollId))
+        .leftJoin(mhGoods, eq(mhGoods.goodsId, mhRollPrize.attrValue))
+        .where(and(
+          eq(mhRoll.uid, uid),
+          eq(mhRoll.status, ROLL_STATUS_NORMAL),
+          eq(mhRollPrize.attrType, PRIZE_ATTR_GOODS),
+          ne(mhRoll.isReject, ROLL_IS_REJECT_YES),
+          dbTimestampGte(mhRoll.createTime, dayStart),
+          dbTimestampLte(mhRoll.createTime, dayEnd),
+        ))
+      totalRecovery = Number(usedRow?.total_recovery ?? 0)
+    }
+
+    let goodsList: { goods_id: number, num: number }[]
+    try {
+      goodsList = JSON.parse(input.order_prize) as { goods_id: number, num: number }[]
+    }
+    catch {
+      throw new RollCreateError('發貨商品有誤')
+    }
+    if (!Array.isArray(goodsList) || goodsList.length === 0) {
+      throw new RollCreateError('發貨商品有誤')
+    }
+
+    for (const goodsItem of goodsList) {
+      goodsItem.goods_id = Number(goodsItem.goods_id)
+      goodsItem.num = Number(goodsItem.num)
+      if (!Number.isInteger(goodsItem.goods_id) || goodsItem.goods_id <= 0) {
+        throw new RollCreateError('發貨商品有誤')
+      }
+      if (!Number.isInteger(goodsItem.num) || goodsItem.num <= 0) {
+        throw new RollCreateError('發貨數量有誤')
+      }
+      const [goodsData] = await db
+        .select({
+          name: mhGoods.name,
+          cover_pic: mhGoods.coverPic,
+          recovery_price: mhGoods.recoveryPrice,
+        })
+        .from(mhGoods)
+        .where(eq(mhGoods.goodsId, goodsItem.goods_id))
+        .limit(1)
+      if (!goodsData) throw new RollCreateError('商品未找到')
+      if (Number(goodsData.recovery_price) < 1) throw new RollCreateError('商品回收價過低')
+      totalRecovery += Number(goodsData.recovery_price) * goodsItem.num
+    }
+
+    if (dailyLimitMoney > 0 && totalRecovery > dailyLimitMoney) {
+      throw new RollCreateError('創建頻繁，稍後再試')
+    }
+
+    let isReject: number
+    let isRelease: number
+    if (userIdentity > 0) {
+      const rule = Number(await getConfigValue('roll_no_common_examine_rule', '0'))
+      isReject = rule > 0 ? ROLL_IS_REJECT_PASS : ROLL_IS_REJECT_AUDIT
+      isRelease = rule > 0 ? ROLL_IS_RELEASE_SHOW : ROLL_IS_RELEASE_HIDE
+    }
+    else {
+      const rule = Number(await getConfigValue('roll_common_examine_rule', '0'))
+      isReject = rule > 0 ? ROLL_IS_REJECT_PASS : ROLL_IS_REJECT_AUDIT
+      isRelease = rule > 0 ? ROLL_IS_RELEASE_SHOW : ROLL_IS_RELEASE_HIDE
+    }
+
+    try {
+      await db.transaction(async (tx) => {
+        const [roll] = await tx
+          .insert(mhRoll)
+          .values({
+            uid,
+            title: input.title,
+            coverPic: avatar,
+            startTime,
+            endTime,
+            attrType: input.attr_type,
+            attrValue: input.attr_value,
+            introduce: input.desc,
+            isRelease,
+            isReject,
+            createTime: now,
+            updateTime: now,
+          })
+          .returning({ rollId: mhRoll.rollId })
+        if (!roll) throw new Error('roll_create_fail')
+
+        for (const val of goodsList) {
+          const bagRows = await tx
+            .select({ id: mhPrizeBag.prizeBagId })
+            .from(mhPrizeBag)
+            .where(and(
+              eq(mhPrizeBag.uid, uid),
+              eq(mhPrizeBag.goodsId, val.goods_id),
+              inArray(mhPrizeBag.actionStatus, [BAG_ACTION_NORMAL, BAG_ACTION_GOODSBOX]),
+            ))
+            .limit(val.num)
+            .for('update')
+
+          if (bagRows.length !== val.num) throw new Error('goods_num_lack')
+
+          const updated = await tx
+            .update(mhPrizeBag)
+            .set({ actionStatus: BAG_ACTION_ROLL, actionTime: now })
+            .where(inArray(mhPrizeBag.prizeBagId, bagRows.map(r => r.id)))
+            .returning({ id: mhPrizeBag.prizeBagId })
+          if (updated.length !== val.num) throw new Error('goods_num_lack')
+
+          await tx.insert(mhRollPrize).values({
+            rollId: roll.rollId,
+            attrType: PRIZE_ATTR_GOODS,
+            attrValue: val.goods_id,
+            num: val.num,
+          })
+        }
+      })
+    }
+    catch {
+      // 对齐旧 catch：事务内异常统一泛化，不回传具体文案
+      throw new RollCreateError('系統繁忙,請稍後重試')
+    }
+
+    return null
+  }
+  finally {
+    await redis.del(lockKey)
+  }
 }

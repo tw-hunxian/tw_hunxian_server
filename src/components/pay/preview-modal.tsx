@@ -18,6 +18,7 @@ export type LimitedPreviewData = {
   boundless_id?: number
   stages_id?: number
   stages_barrier_id?: number
+  casing_id?: number
   name: string
   cover_pic: string
   price: number
@@ -43,7 +44,7 @@ export type PayOrderDetail = {
   first: { name: string, level: number, animation_url: string } | Record<string, never>
 }
 
-export type PreviewPlayMode = 'LIMITED' | 'KING' | 'BOUNDLESS' | 'STAGES'
+export type PreviewPlayMode = 'LIMITED' | 'KING' | 'BOUNDLESS' | 'STAGES' | 'CASING'
 
 type LimitedPreviewParams = {
   limited_box_id: number
@@ -61,12 +62,17 @@ type BoundlessPreviewParams = {
   num: number
 }
 
+type CasingPreviewParams = {
+  casing_id: number
+  num: number
+}
+
 type StagesPreviewParams = {
   stages_barrier_id: number
   num: number
 }
 
-type PreviewParams = LimitedPreviewParams | KingPreviewParams | BoundlessPreviewParams | StagesPreviewParams
+type PreviewParams = LimitedPreviewParams | KingPreviewParams | BoundlessPreviewParams | CasingPreviewParams | StagesPreviewParams
 
 type UsableCouponItem = {
   user_coupon_id: number
@@ -160,7 +166,7 @@ function CheckRow({
   )
 }
 
-// LIMITED / KING / BOUNDLESS / STAGES：平台币；STAGES 关卡>1 用通关票（无券无支付方式）
+// LIMITED / KING / BOUNDLESS / CASING / STAGES：平台币；STAGES 关卡>1 用通关票（无券无支付方式）
 export function LimitedPreviewModal({
   open,
   params,
@@ -206,9 +212,11 @@ export function LimitedPreviewModal({
     ? '/api/client/king'
     : mode === 'BOUNDLESS'
       ? '/api/client/boundless'
-      : mode === 'STAGES'
-        ? '/api/client/stages'
-        : '/api/client/limited'
+      : mode === 'CASING'
+        ? '/api/client/casing'
+        : mode === 'STAGES'
+          ? '/api/client/stages'
+          : '/api/client/limited'
 
   useEffect(() => { onCloseRef.current = onClose }, [onClose])
   useEffect(() => { onNeedLoginRef.current = onNeedLogin }, [onNeedLogin])
@@ -311,10 +319,10 @@ export function LimitedPreviewModal({
     })
   }, [open, params, apiBase, selectedCouponId, isStagesOther, mode])
 
-  // KING / BOUNDLESS / STAGES第一关：无折扣时拉可用券
+  // KING / BOUNDLESS / CASING / STAGES第一关：无折扣时拉可用券
   useEffect(() => {
     if (!open || !params) return
-    if (mode !== 'KING' && mode !== 'BOUNDLESS' && !(mode === 'STAGES' && !isStagesOther)) return
+    if (mode !== 'KING' && mode !== 'BOUNDLESS' && mode !== 'CASING' && !(mode === 'STAGES' && !isStagesOther)) return
     if (isIntegral === 3) {
       setCouponList([])
       return
@@ -323,12 +331,14 @@ export function LimitedPreviewModal({
       ? params.king_id
       : mode === 'BOUNDLESS' && 'boundless_id' in params
         ? params.boundless_id
-        : mode === 'STAGES' && preview?.stages_id
-          ? preview.stages_id
-          : 0
+        : mode === 'CASING' && 'casing_id' in params
+          ? params.casing_id
+          : mode === 'STAGES' && preview?.stages_id
+            ? preview.stages_id
+            : 0
     if (playId < 1) return
-    // FROM_BOUNDLESS=1 / FROM_KING=8 / FROM_BARRIER=5
-    const sourceId = mode === 'BOUNDLESS' ? 1 : mode === 'STAGES' ? 5 : 8
+    // FROM_BOUNDLESS=1 / FROM_CASING=6 / FROM_KING=8 / FROM_BARRIER=5
+    const sourceId = mode === 'BOUNDLESS' ? 1 : mode === 'CASING' ? 6 : mode === 'STAGES' ? 5 : 8
     const num = params.num
     const seq = ++couponSeqRef.current
     void authJson<{ list: UsableCouponItem[] }>(
@@ -441,7 +451,7 @@ export function LimitedPreviewModal({
 
   if (!open) return null
 
-  const canUseFree = (mode === 'KING' || mode === 'BOUNDLESS' || (mode === 'STAGES' && !isStagesOther))
+  const canUseFree = (mode === 'KING' || mode === 'BOUNDLESS' || mode === 'CASING' || (mode === 'STAGES' && !isStagesOther))
     && !!preview
     && Number(preview.free_lottery_num) > 0
   const payWithFree = !isStagesOther && isIntegral === 3
@@ -452,7 +462,7 @@ export function LimitedPreviewModal({
     && Number(preview.discounts_rate) === 0
     && !payWithFree
     && (!isLimitedParams(params) || params.is_all !== 1)
-    && (mode === 'KING' || mode === 'BOUNDLESS' || mode === 'STAGES')
+    && (mode === 'KING' || mode === 'BOUNDLESS' || mode === 'CASING' || mode === 'STAGES')
 
   const overlay: CSSProperties = {
     position: 'fixed',
@@ -651,7 +661,7 @@ export function LimitedPreviewModal({
                   <button
                     type="button"
                     onClick={() => {
-                      if (mode === 'KING' || mode === 'BOUNDLESS' || mode === 'STAGES') setCouponPickerOpen(true)
+                      if (mode === 'KING' || mode === 'BOUNDLESS' || mode === 'CASING' || mode === 'STAGES') setCouponPickerOpen(true)
                       else onToast('優惠券即將開放')
                     }}
                     style={{

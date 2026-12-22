@@ -414,22 +414,20 @@ function BoundlessPageInner() {
       >
         <div style={{ position: 'relative' }}>
           <div style={{ width: '100%', paddingBottom: r(24) }}>
-            <div style={{ height: r(324), display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              {currentSwiper
-                ? (
-                    <img
-                      src={currentSwiper.cover_pic}
-                      alt={currentSwiper.name}
-                      style={{ height: '100%', width: 'auto', maxWidth: '80%', objectFit: 'contain' }}
-                    />
-                  )
-                : (
-                    <img
-                      src={detail.box.cover_pic}
-                      alt={detail.box.name}
-                      style={{ height: '80%', width: 'auto', objectFit: 'contain' }}
-                    />
-                  )}
+            {/* 375 下 262.5×113.4（70% × 324rpx×0.7），对齐旧侧滑视觉尺寸 */}
+            <div style={{ width: '70%', height: r(227), margin: '0 auto', position: 'relative' }}>
+              <img
+                src={currentSwiper?.cover_pic || detail.box.cover_pic}
+                alt={currentSwiper?.name || detail.box.name}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  maxWidth: 'none',
+                  objectFit: 'contain',
+                  objectPosition: 'center',
+                  display: 'block',
+                }}
+              />
             </div>
             <img
               src="/static/images/boundless-base.png"
