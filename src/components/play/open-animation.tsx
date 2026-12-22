@@ -3,6 +3,7 @@
 import type { CSSProperties } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { KingPrizeCard } from '@/components/king/prize-card'
+import { StagesPrizeCard } from '@/components/stages/prize-card'
 import { CustomLevel } from '@/components/level/custom-level'
 import type { PayOrderDetail, PreviewPlayMode } from '@/components/pay/preview-modal'
 import {
@@ -80,8 +81,15 @@ function layoutMinHeightRpx(count: number): number {
   return layout.scale * cardH * (maxY + 0.5) * 2
 }
 
-// LIMITED：票券开箱 →（可选）大奖视频 → 翻牌
-// BOUNDLESS / KING：LoopBox → flash 结果（对齐旧 custom-animation isNewAnimationMode，无大奖视频）
+export type StagesBarrierAnim = {
+  list: Array<{ barrier_num: number, stages_barrier_id: number }>
+  barrierNum: number
+  ticket: number
+  nextTicket: number
+}
+
+// LIMITED / STAGES：票券开箱 →（可选）大奖视频 → 翻牌（STAGES 不在 isNewAnimationMode）
+// BOUNDLESS / KING：LoopBox → flash 结果
 export function OpenAnimation({
   open,
   prize,
@@ -89,8 +97,11 @@ export function OpenAnimation({
   welfareMode,
   levelPrizeList = [],
   skipAnimation = false,
+  stagesBarrier,
   onClose,
   onAgain,
+  onNextBarrier,
+  onGoFirstBarrier,
   onToast,
 }: {
   open: boolean
@@ -99,8 +110,11 @@ export function OpenAnimation({
   welfareMode?: WelfareTaskMode // 旧魔王结果福利走 BOUNDLESS(playType=1)
   levelPrizeList?: LoopboxLevelPrizeGroup[]
   skipAnimation?: boolean
+  stagesBarrier?: StagesBarrierAnim
   onClose: () => void
   onAgain?: () => void
+  onNextBarrier?: () => void
+  onGoFirstBarrier?: () => void
   onToast?: (msg: string) => void
 }) {
   const [phase, setPhase] = useState<'open' | 'video' | 'result'>('open')
@@ -110,10 +124,19 @@ export function OpenAnimation({
   const [welfareShow, setWelfareShow] = useState(false) // 对齐旧 welfareTaskShow → pb
   const againAtRef = useRef(0) // 对齐旧 throttle(again, 1200)
   const welfareWrapRef = useRef<HTMLDivElement>(null)
-  const useLoopbox = mode === 'KING' || mode === 'BOUNDLESS' // 旧 isNewAnimationMode 含 BOUNDLESS/KING
+  const useLoopbox = mode === 'KING' || mode === 'BOUNDLESS' // STAGES 不走 LoopBox
   const reveal = useLoopbox ? 'flash' : 'flip'
   const resultWelfareMode: WelfareTaskMode = welfareMode
-    ?? (mode === 'KING' ? 'KING' : mode === 'BOUNDLESS' ? 'BOUNDLESS' : 'LIMITED')
+    ?? (mode === 'KING' ? 'KING' : mode === 'BOUNDLESS' ? 'BOUNDLESS' : mode === 'STAGES' ? 'STAGES' : 'LIMITED')
+
+  const isLastBarrier = (() => {
+    if (mode !== 'STAGES' || !stagesBarrier?.list.length) return true
+    const maxNum = Math.max(...stagesBarrier.list.map(item => item.barrier_num))
+    return stagesBarrier.barrierNum >= maxNum
+  })()
+  const showNextBarrierBtn = mode === 'STAGES' && !isLastBarrier && Number(stagesBarrier?.nextTicket ?? 0) > 0
+  const showGetTicketBtn = mode === 'STAGES' && (stagesBarrier?.barrierNum ?? 0) > 1 && Number(stagesBarrier?.ticket ?? 0) <= 0
+  const showStagesAgainBtn = mode === 'STAGES' && !!onAgain && !showGetTicketBtn
 
   useEffect(() => {
     if (phase !== 'result') {
@@ -463,11 +486,43 @@ export function OpenAnimation({
                 <button type="button" onClick={onClose} className="hx-open-btn" style={btnStyle} aria-label="結束挑戰">
                   <img src="/static/images/custom-open-btn-over.png" alt="結束挑戰" style={btnImg} />
                 </button>
-                {onAgain && (
-                  <button type="button" onClick={handleAgainClick} className="hx-open-btn" style={btnStyle} aria-label="再衝一次">
-                    <img src="/static/images/custom-open-btn-again.png" alt="再衝一次" style={btnImg} />
-                  </button>
-                )}
+                {mode === 'STAGES'
+                  ? (
+                      <>
+                        {showNextBarrierBtn && (
+                          <button
+                            type="button"
+                            onClick={() => { onClose(); onNextBarrier?.() }}
+                            className="hx-open-btn"
+                            style={btnStyle}
+                            aria-label="去下一關"
+                          >
+                            <img src="/static/images/custom-open-btn-next.png" alt="去下一關" style={btnImg} />
+                          </button>
+                        )}
+                        {showStagesAgainBtn && (
+                          <button type="button" onClick={handleAgainClick} className="hx-open-btn" style={btnStyle} aria-label="再衝一次">
+                            <img src="/static/images/custom-open-btn-again.png" alt="再衝一次" style={btnImg} />
+                          </button>
+                        )}
+                        {showGetTicketBtn && (
+                          <button
+                            type="button"
+                            onClick={() => { onClose(); onGoFirstBarrier?.() }}
+                            className="hx-open-btn"
+                            style={btnStyle}
+                            aria-label="獲取通關票"
+                          >
+                            <img src="/static/images/custom-open-btn-get.png" alt="獲取通關票" style={btnImg} />
+                          </button>
+                        )}
+                      </>
+                    )
+                  : onAgain && (
+                    <button type="button" onClick={handleAgainClick} className="hx-open-btn" style={btnStyle} aria-label="再衝一次">
+                      <img src="/static/images/custom-open-btn-again.png" alt="再衝一次" style={btnImg} />
+                    </button>
+                  )}
               </div>
               <div
                 ref={welfareWrapRef}
@@ -822,20 +877,36 @@ function PrizeFlipFace({
       <div className="hx-prize-card-face" style={{ width: '100%' }}>
         {isLimited
           ? <BoundlessResultCard item={item} mode={mode} />
-          : (
-              // 魔王 flash：复用已对齐旧 child-prize-boundless 的 KingPrizeCard
-              <KingPrizeCard
-                data={{
-                  name: item.name,
-                  cover_pic: item.cover_pic,
-                  level: item.level,
-                  is_presale: 'is_presale' in item ? Number(item.is_presale) : 0,
-                }}
-                showPrice={false}
-                showProbability={false}
-                levelSize={12}
-              />
-            )}
+          : mode === 'STAGES'
+            ? (
+                // 闯关翻牌：对齐 child-prize-stages
+                <StagesPrizeCard
+                  data={{
+                    name: item.name,
+                    cover_pic: item.cover_pic,
+                    level: item.level,
+                    is_presale: 'is_presale' in item ? Number(item.is_presale) : 0,
+                    num: 'num' in item ? Number(item.num) : undefined,
+                  }}
+                  showPrice={false}
+                  showProbability={false}
+                  levelSize={12}
+                />
+              )
+            : (
+                // 魔王/无限 flash：复用已对齐旧 child-prize-boundless 的 KingPrizeCard
+                <KingPrizeCard
+                  data={{
+                    name: item.name,
+                    cover_pic: item.cover_pic,
+                    level: item.level,
+                    is_presale: 'is_presale' in item ? Number(item.is_presale) : 0,
+                  }}
+                  showPrice={false}
+                  showProbability={false}
+                  levelSize={12}
+                />
+              )}
       </div>
     </div>
   )

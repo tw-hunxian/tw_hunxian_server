@@ -96,11 +96,11 @@ export async function getPlayBoxList(play: PlayKey, params: PlayListParams) {
       categoryId: t.categoryId,
       name: t.name,
       coverPic: t.coverPic,
-      // 现库 mh_stages 无 big_pic、discounts_rate 列，旧版闯关赏也无此字段（推荐查询写死 0）；用字面量代替，避免 SQL 读取不存在的列报错
-      bigPic: play === 'stages' ? sql<string>`''` : t.bigPic,
+      // mh_stages 无 big_pic / discounts_rate，列表用空串与 0 占位对齐旧推荐接口
+      bigPic: play === 'stages' ? sql<string>`''` : (t as Exclude<typeof t, typeof mhStages>).bigPic,
       price: t.price,
       vipLevel: t.vipLevel,
-      discountsRate: play === 'stages' ? sql<number>`0` : t.discountsRate,
+      discountsRate: play === 'stages' ? sql<number>`0` : (t as Exclude<typeof t, typeof mhStages>).discountsRate,
       newUser: t.newUser,
       hotValue: t.hotValue,
       tagText: t.tagText,

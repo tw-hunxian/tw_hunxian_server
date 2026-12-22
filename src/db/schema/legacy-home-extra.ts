@@ -43,6 +43,7 @@ export const mhCoupon = pgTable('mh_coupon', {
   banBoundlessIds: text('ban_boundless_ids').notNull().default(''), // JSON 无限赏 id 列表；与 usable_mode 配合做禁用/允许
   banLimitedIds: text('ban_limited_ids').notNull().default(''), // JSON 一番赏 id 列表
   banKingIds: text('ban_king_ids').notNull().default(''), // JSON 魔王赏 id 列表；与 usable_mode 配合做禁用/允许
+  banStagesIds: text('ban_stages_ids').notNull().default(''), // JSON 闯关赏 id 列表；与 usable_mode 配合做禁用/允许
   status: smallint('status').notNull().default(0), // 0正常 1删除
   createTime: timestamp('create_time', { withTimezone: true }),
   updateTime: timestamp('update_time', { withTimezone: true }),
@@ -457,3 +458,97 @@ export const mhVipRule = pgTable('mh_vip_rule', {
   icon: varchar('icon', { length: 255 }).notNull().default(''),
   status: smallint('status').default(0), // 0正常 1删除
 })
+
+// 闯关赏关卡
+export const mhStagesBarrier = pgTable('mh_stages_barrier', {
+  stagesBarrierId: bigint('stages_barrier_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_stages_barrier_id_seq'::regclass)`),
+  stagesId: bigint('stages_id', { mode: 'number' }).notNull().default(0),
+  barrierNum: integer('barrier_num').notNull().default(0), // 关卡序号，从 1 起
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+}, t => [index('mh_stages_barrier_sid_idx').on(t.stagesId, t.barrierNum)])
+
+// 闯关赏关卡奖池；is_pass=1 为通关赏（发下一关票）
+export const mhStagesBarrierPrize = pgTable('mh_stages_barrier_prize', {
+  stagesBarrierPrizeId: bigint('stages_barrier_prize_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_stages_barrier_prize_id_seq'::regclass)`),
+  stagesId: bigint('stages_id', { mode: 'number' }).notNull().default(0),
+  stagesBarrierId: bigint('stages_barrier_id', { mode: 'number' }).notNull().default(0),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull().default(0),
+  level: integer('level').notNull().default(0),
+  probability: integer('probability').notNull().default(0), // 千分位整数
+  isPass: smallint('is_pass').notNull().default(0), // 1通关赏
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+}, t => [index('mh_stages_barrier_prize_bid_idx').on(t.stagesBarrierId)])
+
+// 闯关赏抽奖子单
+export const mhStagesOrder = pgTable('mh_stages_order', {
+  stagesOrderId: bigint('stages_order_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_stages_order_id_seq'::regclass)`),
+  orderId: bigint('order_id', { mode: 'number' }).notNull().default(0),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  nickname: varchar('nickname', { length: 64 }).notNull().default(''),
+  avatar: varchar('avatar', { length: 255 }).notNull().default(''),
+  stagesId: bigint('stages_id', { mode: 'number' }).notNull().default(0),
+  stagesBarrierId: bigint('stages_barrier_id', { mode: 'number' }).notNull().default(0),
+  stagesBarrierPrizeId: bigint('stages_barrier_prize_id', { mode: 'number' }).notNull().default(0),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull().default(0),
+  isPass: smallint('is_pass').notNull().default(0), // 是否抽中通关赏
+  sortNum: bigint('sort_num', { mode: 'number' }).notNull().default(0), // 关卡内发号
+  stagesTotalSortNum: bigint('stages_total_sort_num', { mode: 'number' }).notNull().default(0), // 套维度跨关总发号
+  createTime: timestamp('create_time', { withTimezone: true }),
+}, t => [
+  index('mh_stages_order_bid_idx').on(t.stagesBarrierId, t.stagesOrderId),
+  index('mh_stages_order_total_idx').on(t.stagesId, t.stagesTotalSortNum),
+])
+
+// 用户关卡通关票库存
+export const mhStagesBarrierTickets = pgTable('mh_stages_barrier_tickets', {
+  stagesBarrierTicketsId: bigint('stages_barrier_tickets_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_stages_barrier_tickets_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  stagesId: bigint('stages_id', { mode: 'number' }).notNull().default(0),
+  stagesBarrierId: bigint('stages_barrier_id', { mode: 'number' }).notNull().default(0),
+  ticket: integer('ticket').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+}, t => [index('mh_stages_barrier_tickets_uid_idx').on(t.uid, t.stagesId, t.stagesBarrierId)])
+
+// 通关票加减流水
+export const mhStagesTicketLog = pgTable('mh_stages_ticket_log', {
+  stagesTicketLogId: bigint('stages_ticket_log_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_stages_ticket_log_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  before: integer('before').notNull().default(0),
+  num: integer('num').notNull().default(0),
+  after: integer('after').notNull().default(0),
+  type: smallint('type').notNull().default(0), // 1加 2减
+  stagesId: bigint('stages_id', { mode: 'number' }).notNull().default(0),
+  stagesBarrierId: bigint('stages_barrier_id', { mode: 'number' }).notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+})
+
+// 闯关赏排行榜活动（master_id = mh_stages.stages_id）
+export const mhRanking = pgTable('mh_ranking', {
+  rankingId: bigint('ranking_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_ranking_id_seq'::regclass)`),
+  title: varchar('title', { length: 60 }).notNull().default(''),
+  masterId: bigint('master_id', { mode: 'number' }).notNull().default(0), // 盒子ID（闯关赏 stages_id）
+  rewardType: smallint('reward_type').notNull().default(0), // 2货币 3商品 4优惠券
+  rewardCoinType: smallint('reward_coin_type').default(1), // 1平台币 3盲盒币
+  rewardValue: varchar('reward_value', { length: 20 }).notNull().default(''), // 货币为分；商品/券为对应 id
+  num: smallint('num').default(1), // 商品/优惠券数量
+  startTime: timestamp('start_time', { withTimezone: true }),
+  endTime: timestamp('end_time', { withTimezone: true }),
+  isOpen: smallint('is_open').default(0), // 是否已发放奖励 1是 0否
+  isRelease: smallint('is_release').default(0), // 0下架 1上架
+  status: smallint('status').default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+// 闯关通关记录（打最终关时写入；排行榜按 uid 聚合）
+export const mhStagesFinishRecord = pgTable('mh_stages_finish_record', {
+  stagesFinishRecordId: bigint('stages_finish_record_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_stages_finish_record_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  stagesId: bigint('stages_id', { mode: 'number' }).notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+}, t => [index('mh_stages_finish_record_sid_time_idx').on(t.stagesId, t.createTime)])

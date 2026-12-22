@@ -16,6 +16,8 @@ export type LimitedPreviewData = {
   limited_box_id?: number
   king_id?: number
   boundless_id?: number
+  stages_id?: number
+  stages_barrier_id?: number
   name: string
   cover_pic: string
   price: number
@@ -41,7 +43,7 @@ export type PayOrderDetail = {
   first: { name: string, level: number, animation_url: string } | Record<string, never>
 }
 
-export type PreviewPlayMode = 'LIMITED' | 'KING' | 'BOUNDLESS'
+export type PreviewPlayMode = 'LIMITED' | 'KING' | 'BOUNDLESS' | 'STAGES'
 
 type LimitedPreviewParams = {
   limited_box_id: number
@@ -59,7 +61,12 @@ type BoundlessPreviewParams = {
   num: number
 }
 
-type PreviewParams = LimitedPreviewParams | KingPreviewParams | BoundlessPreviewParams
+type StagesPreviewParams = {
+  stages_barrier_id: number
+  num: number
+}
+
+type PreviewParams = LimitedPreviewParams | KingPreviewParams | BoundlessPreviewParams | StagesPreviewParams
 
 type UsableCouponItem = {
   user_coupon_id: number
@@ -153,11 +160,12 @@ function CheckRow({
   )
 }
 
-// LIMITED / KING：平台币；KING 可选手动免费抽；有折扣时不可用券
+// LIMITED / KING / BOUNDLESS / STAGES：平台币；STAGES 关卡>1 用通关票（无券无支付方式）
 export function LimitedPreviewModal({
   open,
   params,
   mode = 'LIMITED',
+  barrierNum = 1, // STAGES：1 走 previewFirst；>1 走 submitOther
   unit = '水晶',
   onClose,
   onNeedLogin,
@@ -168,6 +176,7 @@ export function LimitedPreviewModal({
   open: boolean
   params: PreviewParams | null
   mode?: PreviewPlayMode
+  barrierNum?: number
   unit?: string
   onClose: () => void
   onNeedLogin: () => void
@@ -192,11 +201,14 @@ export function LimitedPreviewModal({
   const onCloseRef = useRef(onClose)
   const onNeedLoginRef = useRef(onNeedLogin)
   const onToastRef = useRef(onToast)
+  const isStagesOther = mode === 'STAGES' && barrierNum > 1
   const apiBase = mode === 'KING'
     ? '/api/client/king'
     : mode === 'BOUNDLESS'
       ? '/api/client/boundless'
-      : '/api/client/limited'
+      : mode === 'STAGES'
+        ? '/api/client/stages'
+        : '/api/client/limited'
 
   useEffect(() => { onCloseRef.current = onClose }, [onClose])
   useEffect(() => { onNeedLoginRef.current = onNeedLogin }, [onNeedLogin])
@@ -226,11 +238,54 @@ export function LimitedPreviewModal({
     // 仅首次进弹窗全屏 loading；换券时静默刷新，避免遮罩反复闪
     const silent = previewReadyRef.current
     if (!silent) setLoading(true)
+
+    // STAGES 关卡>1：无 previewFirst，用详情拼简化确认单
+    if (isStagesOther && 'stages_barrier_id' in params) {
+      void authJson<{
+        stages: { name: string, cover_pic: string, price: number }
+      }>(`/api/client/stages/barrierDetail?stages_barrier_id=${params.stages_barrier_id}`, {
+        method: 'GET',
+      }).then((res) => {
+        if (seq !== seqRef.current) return
+        if (!silent) setLoading(false)
+        if (res.unauthorized) {
+          onNeedLoginRef.current()
+          onCloseRef.current()
+          return
+        }
+        if (!res.ok || !res.data) {
+          onToastRef.current(res.msg || '預覽失敗')
+          onCloseRef.current()
+          return
+        }
+        previewReadyRef.current = true
+        setPreview({
+          stages_barrier_id: params.stages_barrier_id,
+          name: res.data.stages.name,
+          cover_pic: res.data.stages.cover_pic,
+          price: Number(res.data.stages.price),
+          num: params.num,
+          total_price: params.num, // 展示为票数
+          discounts_rate: 0,
+          free_lottery_num: 0,
+          user_integral: 0,
+          user_box_coin: 0,
+        })
+      }).catch(() => {
+        if (seq !== seqRef.current) return
+        if (!silent) setLoading(false)
+        onToastRef.current('系統繁忙,請稍後重試')
+        onCloseRef.current()
+      })
+      return
+    }
+
+    const previewPath = mode === 'STAGES' ? `${apiBase}/previewFirst` : `${apiBase}/preview`
     const body = {
       ...params,
       ...(selectedCouponId > 0 ? { user_coupon_id: selectedCouponId } : {}),
     }
-    void authJson<LimitedPreviewData>(`${apiBase}/preview`, {
+    void authJson<LimitedPreviewData>(previewPath, {
       method: 'POST',
       body: JSON.stringify(body),
     }).then((res) => {
@@ -254,12 +309,12 @@ export function LimitedPreviewModal({
       onToastRef.current('系統繁忙,請稍後重試')
       onCloseRef.current()
     })
-  }, [open, params, apiBase, selectedCouponId])
+  }, [open, params, apiBase, selectedCouponId, isStagesOther, mode])
 
-  // KING / BOUNDLESS：无折扣时拉可用券（不要依赖整个 preview 对象避免反复请求）
+  // KING / BOUNDLESS / STAGES第一关：无折扣时拉可用券
   useEffect(() => {
     if (!open || !params) return
-    if (mode !== 'KING' && mode !== 'BOUNDLESS') return
+    if (mode !== 'KING' && mode !== 'BOUNDLESS' && !(mode === 'STAGES' && !isStagesOther)) return
     if (isIntegral === 3) {
       setCouponList([])
       return
@@ -268,9 +323,12 @@ export function LimitedPreviewModal({
       ? params.king_id
       : mode === 'BOUNDLESS' && 'boundless_id' in params
         ? params.boundless_id
-        : 0
+        : mode === 'STAGES' && preview?.stages_id
+          ? preview.stages_id
+          : 0
     if (playId < 1) return
-    const sourceId = mode === 'BOUNDLESS' ? 1 : 8 // OrderModel::FROM_BOUNDLESS_ID / FROM_KING_ID
+    // FROM_BOUNDLESS=1 / FROM_KING=8 / FROM_BARRIER=5
+    const sourceId = mode === 'BOUNDLESS' ? 1 : mode === 'STAGES' ? 5 : 8
     const num = params.num
     const seq = ++couponSeqRef.current
     void authJson<{ list: UsableCouponItem[] }>(
@@ -283,7 +341,7 @@ export function LimitedPreviewModal({
       }
       setCouponList(res.data.list ?? [])
     })
-  }, [open, mode, params, isIntegral])
+  }, [open, mode, params, isIntegral, isStagesOther, preview?.stages_id])
 
   function toggleAgreed() {
     setAgreed((v) => {
@@ -328,19 +386,25 @@ export function LimitedPreviewModal({
       onToast('請先勾選協議')
       return
     }
-    if (isIntegral === 3 && Number(preview.free_lottery_num) < Number(preview.num)) {
+    if (!isStagesOther && isIntegral === 3 && Number(preview.free_lottery_num) < Number(preview.num)) {
       onToast('免費抽獎次數不足')
       return
     }
     setPaying(true)
     try {
-      const submit = await authJson<{ order_id: number, is_pay: number }>(`${apiBase}/submit`, {
+      const submitPath = mode === 'STAGES'
+        ? (isStagesOther ? `${apiBase}/submitOther` : `${apiBase}/submitFirst`)
+        : `${apiBase}/submit`
+      const submitBody = isStagesOther
+        ? { ...params }
+        : {
+            ...params,
+            is_integral: isIntegral,
+            ...(selectedCouponId > 0 && isIntegral !== 3 ? { user_coupon_id: selectedCouponId } : {}),
+          }
+      const submit = await authJson<{ order_id: number, is_pay: number }>(submitPath, {
         method: 'POST',
-        body: JSON.stringify({
-          ...params,
-          is_integral: isIntegral,
-          ...(selectedCouponId > 0 && isIntegral !== 3 ? { user_coupon_id: selectedCouponId } : {}),
-        }),
+        body: JSON.stringify(submitBody),
       })
       if (submit.unauthorized) {
         onNeedLogin()
@@ -377,14 +441,18 @@ export function LimitedPreviewModal({
 
   if (!open) return null
 
-  const canUseFree = (mode === 'KING' || mode === 'BOUNDLESS') && !!preview && Number(preview.free_lottery_num) > 0
-  const payWithFree = isIntegral === 3
+  const canUseFree = (mode === 'KING' || mode === 'BOUNDLESS' || (mode === 'STAGES' && !isStagesOther))
+    && !!preview
+    && Number(preview.free_lottery_num) > 0
+  const payWithFree = !isStagesOther && isIntegral === 3
   const displayTotal = payWithFree ? 0 : (preview?.total_price ?? 0)
   const showCouponRow = !!params
     && !!preview
+    && !isStagesOther
     && Number(preview.discounts_rate) === 0
     && !payWithFree
     && (!isLimitedParams(params) || params.is_all !== 1)
+    && (mode === 'KING' || mode === 'BOUNDLESS' || mode === 'STAGES')
 
   const overlay: CSSProperties = {
     position: 'fixed',
@@ -495,93 +563,95 @@ export function LimitedPreviewModal({
                 </div>
               </div>
 
-              <div style={card}>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '10px 15px',
-                    fontSize: 14,
-                    gap: 8,
-                  }}
-                >
-                  <span style={{ color: '#999', width: r(150), flexShrink: 0 }}>付款方式</span>
-                  <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 }}>
-                    {canUseFree
-                      ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => selectPayChannel(1)}
-                              style={{
-                                border: isIntegral === 1 ? '1px solid #F8CB10' : '1px solid #ddd',
-                                borderRadius: 999,
-                                background: isIntegral === 1 ? '#FFF8C5' : '#fff',
-                                padding: `${r(6)} ${r(14)}`,
-                                fontSize: r(22),
-                                cursor: 'pointer',
-                              }}
-                            >
-                              {unit}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => selectPayChannel(3)}
-                              style={{
-                                border: isIntegral === 3 ? '1px solid #F8CB10' : '1px solid #ddd',
-                                borderRadius: 999,
-                                background: isIntegral === 3 ? '#FFF8C5' : '#fff',
-                                padding: `${r(6)} ${r(14)}`,
-                                fontSize: r(22),
-                                cursor: 'pointer',
-                              }}
-                            >
-                              免費抽
-                            </button>
-                          </>
-                        )
-                      : (
-                          <span style={{ color: '#000' }}>{unit}</span>
-                        )}
-                    {!payWithFree && (
-                      <span
-                        style={{
-                          borderRadius: 999,
-                          background: '#E7EBF5',
-                          color: '#435990',
-                          padding: `${r(6)} ${r(14)}`,
-                          fontSize: r(22),
-                        }}
-                      >
-                        餘額：
-                        {formatBalance(preview.user_integral)}
-                      </span>
-                    )}
-                    {payWithFree && (
-                      <span
-                        style={{
-                          borderRadius: 999,
-                          background: '#E7EBF5',
-                          color: '#435990',
-                          padding: `${r(6)} ${r(14)}`,
-                          fontSize: r(22),
-                        }}
-                      >
-                        剩餘：
-                        {preview.free_lottery_num}
-                      </span>
-                    )}
+              {!isStagesOther && (
+                <div style={card}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '10px 15px',
+                      fontSize: 14,
+                      gap: 8,
+                    }}
+                  >
+                    <span style={{ color: '#999', width: r(150), flexShrink: 0 }}>付款方式</span>
+                    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 }}>
+                      {canUseFree
+                        ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => selectPayChannel(1)}
+                                style={{
+                                  border: isIntegral === 1 ? '1px solid #F8CB10' : '1px solid #ddd',
+                                  borderRadius: 999,
+                                  background: isIntegral === 1 ? '#FFF8C5' : '#fff',
+                                  padding: `${r(6)} ${r(14)}`,
+                                  fontSize: r(22),
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {unit}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => selectPayChannel(3)}
+                                style={{
+                                  border: isIntegral === 3 ? '1px solid #F8CB10' : '1px solid #ddd',
+                                  borderRadius: 999,
+                                  background: isIntegral === 3 ? '#FFF8C5' : '#fff',
+                                  padding: `${r(6)} ${r(14)}`,
+                                  fontSize: r(22),
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                免費抽
+                              </button>
+                            </>
+                          )
+                        : (
+                            <span style={{ color: '#000' }}>{unit}</span>
+                          )}
+                      {!payWithFree && (
+                        <span
+                          style={{
+                            borderRadius: 999,
+                            background: '#E7EBF5',
+                            color: '#435990',
+                            padding: `${r(6)} ${r(14)}`,
+                            fontSize: r(22),
+                          }}
+                        >
+                          餘額：
+                          {formatBalance(preview.user_integral)}
+                        </span>
+                      )}
+                      {payWithFree && (
+                        <span
+                          style={{
+                            borderRadius: 999,
+                            background: '#E7EBF5',
+                            color: '#435990',
+                            padding: `${r(6)} ${r(14)}`,
+                            fontSize: r(22),
+                          }}
+                        >
+                          剩餘：
+                          {preview.free_lottery_num}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
 
               {showCouponRow && (
                 <div style={card}>
                   <button
                     type="button"
                     onClick={() => {
-                      if (mode === 'KING' || mode === 'BOUNDLESS') setCouponPickerOpen(true)
+                      if (mode === 'KING' || mode === 'BOUNDLESS' || mode === 'STAGES') setCouponPickerOpen(true)
                       else onToast('優惠券即將開放')
                     }}
                     style={{
@@ -628,10 +698,10 @@ export function LimitedPreviewModal({
                         lineHeight: 1,
                       }}
                     >
-                      {displayTotal}
+                      {isStagesOther ? (preview?.num ?? 0) : displayTotal}
                     </span>
                     <span style={{ paddingLeft: r(4), fontSize: r(30), fontWeight: 700, color: '#000' }}>
-                      {payWithFree ? '次' : unit}
+                      {isStagesOther ? '張票' : payWithFree ? '次' : unit}
                     </span>
                   </div>
                 </div>

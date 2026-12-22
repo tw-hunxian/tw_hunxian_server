@@ -1,7 +1,7 @@
 import 'server-only'
 import { and, desc, eq, lte, sql } from 'drizzle-orm'
 import { db } from '@/db'
-import { mhBoundless, mhCoupon, mhKing, mhLimited, mhUserCoupons } from '@/db/schema'
+import { mhBoundless, mhCoupon, mhKing, mhLimited, mhStages, mhUserCoupons } from '@/db/schema'
 import { fenToYuan } from '@/lib/client/format'
 import { getHongKongNow } from '@/lib/common/hong-kong-time'
 
@@ -55,9 +55,9 @@ function couponUsableForPlay(
 
 async function resolvePlayPrice(sourceId: number, id: number, num: number): Promise<{
   priceFen: number
-  banField: 'ban_boundless_ids' | 'ban_limited_ids' | 'ban_king_ids' | null
+  banField: 'ban_boundless_ids' | 'ban_limited_ids' | 'ban_king_ids' | 'ban_stages_ids' | null
 }> {
-  // source_id 对齐旧 usableCoupons：1无限 2一番 8魔王
+  // source_id：1无限 2一番 5闯关 8魔王
   if (sourceId === 1) {
     const [row] = await db
       .select({ price: mhBoundless.price, discountsRate: mhBoundless.discountsRate })
@@ -75,6 +75,16 @@ async function resolvePlayPrice(sourceId: number, id: number, num: number): Prom
       .limit(1)
     if (!row || Number(row.discountsRate ?? 0) > 0) return { priceFen: 0, banField: 'ban_limited_ids' }
     return { priceFen: Number(row.price) * num, banField: 'ban_limited_ids' }
+  }
+  if (sourceId === 5) {
+    // 闯关无 discounts_rate 业务折扣；现库 mh_stages 虽有列但不参与可用券价
+    const [row] = await db
+      .select({ price: mhStages.price })
+      .from(mhStages)
+      .where(eq(mhStages.stagesId, id))
+      .limit(1)
+    if (!row) return { priceFen: 0, banField: 'ban_stages_ids' }
+    return { priceFen: Number(row.price) * num, banField: 'ban_stages_ids' }
   }
   if (sourceId === 8) {
     const [row] = await db
@@ -119,6 +129,7 @@ export async function listUsableCoupons(args: {
       banBoundlessIds: mhCoupon.banBoundlessIds,
       banLimitedIds: mhCoupon.banLimitedIds,
       banKingIds: mhCoupon.banKingIds,
+      banStagesIds: mhCoupon.banStagesIds,
     })
     .from(mhUserCoupons)
     .leftJoin(mhCoupon, eq(mhCoupon.couponId, mhUserCoupons.couponId))
@@ -135,7 +146,9 @@ export async function listUsableCoupons(args: {
       ? row.banBoundlessIds
       : banField === 'ban_king_ids'
         ? row.banKingIds
-        : row.banLimitedIds
+        : banField === 'ban_stages_ids'
+          ? row.banStagesIds
+          : row.banLimitedIds
     return couponUsableForPlay(Number(row.usableMode ?? 0), parseBanIds(banRaw), args.id)
   })
 

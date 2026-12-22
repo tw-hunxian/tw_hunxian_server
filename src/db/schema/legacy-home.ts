@@ -316,16 +316,14 @@ export const mhBoundless = pgTable('mh_boundless', {
   createTime: timestamp('create_time', { withTimezone: true }),
 }, t => [index('mh_boundless_list_idx').on(t.isRelease, t.status, t.categoryId, t.weigh)])
 
-// 现库 mh_stages 无 big_pic、discounts_rate 列，这两个属性仅为兼容既有引用，查询到会报错，待确认
+// 现库 mh_stages 无 big_pic、discounts_rate（旧版闯关赏也无），勿在 schema 里声明以免 select() 炸库
 export const mhStages = pgTable('mh_stages', {
   stagesId: bigint('stages_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_stages_id_seq'::regclass)`),
   categoryId: bigint('category_id', { mode: 'number' }).notNull().default(0),
   name: varchar('name', { length: 128 }).notNull().default(''),
   coverPic: varchar('cover_pic', { length: 255 }).notNull().default(''),
-  bigPic: varchar('big_pic', { length: 255 }).notNull().default(''),
   price: bigint('price', { mode: 'number' }).notNull().default(0),
   vipLevel: integer('vip_level').notNull().default(0),
-  discountsRate: numeric('discounts_rate', { precision: 4, scale: 2, mode: 'number' }).notNull().default(0),
   newUser: smallint('new_user').notNull().default(0),
   hotValue: integer('hot_value').notNull().default(0),
   tagText: varchar('tag_text', { length: 32 }).notNull().default(''),
