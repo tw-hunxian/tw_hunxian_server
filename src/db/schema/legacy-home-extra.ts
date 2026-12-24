@@ -810,3 +810,83 @@ export const mhRechargeOptions = pgTable('mh_recharge_options', {
   createTime: timestamp('create_time', { withTimezone: true }),
   updateTime: timestamp('update_time', { withTimezone: true }),
 })
+
+// 赏品赠送主单（对齐 GiveOrderModel / mh_give_order）
+export const mhGiveOrder = pgTable('mh_give_order', {
+  giveOrderId: bigint('give_order_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_give_order_give_order_id_seq'::regclass)`),
+  giveUid: bigint('give_uid', { mode: 'number' }).notNull().default(0),
+  receiveUid: bigint('receive_uid', { mode: 'number' }).notNull().default(0),
+  num: integer('num').notNull().default(0),
+  totalCostPrice: bigint('total_cost_price', { mode: 'number' }).notNull().default(0), // 分
+  totalRecoveryPrice: bigint('total_recovery_price', { mode: 'number' }).notNull().default(0), // 分
+  createTime: timestamp('create_time', { withTimezone: true }),
+})
+
+// 赏品赠送明细（对齐 GiveOrderRecordModel / mh_give_order_record）
+export const mhGiveOrderRecord = pgTable('mh_give_order_record', {
+  giveOrderRecordId: bigint('give_order_record_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_give_order_record_give_order_record_id_seq'::regclass)`),
+  giveOrderId: bigint('give_order_id', { mode: 'number' }).notNull().default(0),
+  giveUid: bigint('give_uid', { mode: 'number' }).notNull().default(0),
+  givePrizeBagId: bigint('give_prize_bag_id', { mode: 'number' }).notNull().default(0),
+  receiveUid: bigint('receive_uid', { mode: 'number' }).notNull().default(0),
+  receivePrizeBagId: bigint('receive_prize_bag_id', { mode: 'number' }).notNull().default(0),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+})
+
+// 邀请码绑定优惠券配置（对齐 InviteCodeCouponsModel：invite_code/coupon_id/num/create_time）
+export const mhInviteCodeCoupons = pgTable('mh_invite_code_coupons', {
+  inviteCodeCouponsId: bigint('invite_code_coupons_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_invite_code_coupons_invite_code_coupons_id_seq'::regclass)`),
+  inviteCode: varchar('invite_code', { length: 16 }).notNull().default(''),
+  couponId: bigint('coupon_id', { mode: 'number' }).notNull().default(0),
+  num: integer('num').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+})
+
+// 优惠券兑换码（对齐 26-02-27_coupon_redemption.sql；tinyint→smallint，datetime→timestamptz 可空无默认）
+export const mhCouponRedemptionCode = pgTable('mh_coupon_redemption_code', {
+  couponRedemptionCodeId: bigint('coupon_redemption_code_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_coupon_redemption_code_coupon_redemption_code_id_seq'::regclass)`),
+  couponId: bigint('coupon_id', { mode: 'number' }).notNull().default(0),
+  num: integer('num').notNull().default(1),
+  redemptionCode: varchar('redemption_code', { length: 8 }).notNull().default(''),
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+}, t => [index('mh_coupon_redemption_code_redemption_code_idx').on(t.redemptionCode)])
+
+// 优惠券兑换记录
+export const mhCouponRedemptionRecord = pgTable('mh_coupon_redemption_record', {
+  couponRedemptionRecordId: bigint('coupon_redemption_record_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_coupon_redemption_record_coupon_redemption_record_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull(),
+  couponId: bigint('coupon_id', { mode: 'number' }).notNull(),
+  redemptionCode: varchar('redemption_code', { length: 8 }).notNull(),
+  num: integer('num').notNull().default(1),
+  createTime: timestamp('create_time', { withTimezone: true }),
+})
+
+// 流水排行榜活动（对齐 26-05-06_flow.sql / FlowRankingModel）
+export const mhFlowRanking = pgTable('mh_flow_ranking', {
+  flowRankingId: bigint('flow_ranking_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_flow_ranking_flow_ranking_id_seq'::regclass)`),
+  title: varchar('title', { length: 60 }).notNull().default(''),
+  startTime: timestamp('start_time', { withTimezone: true }),
+  endTime: timestamp('end_time', { withTimezone: true }),
+  isOpen: smallint('is_open').notNull().default(0), // 是否发放奖励 1是0否
+  isRelease: smallint('is_release').notNull().default(0), // 0下架1上架
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+// 流水排行榜奖励；reward_value 存 goods_id/coupon_id/分值字串（varchar 对齐 SQL）
+export const mhFlowRankingReward = pgTable('mh_flow_ranking_reward', {
+  flowRankingRewardId: bigint('flow_ranking_reward_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_flow_ranking_reward_flow_ranking_reward_id_seq'::regclass)`),
+  flowRankingId: bigint('flow_ranking_id', { mode: 'number' }).notNull().default(0),
+  rankingNum: smallint('ranking_num').notNull().default(0), // 排名
+  rewardType: smallint('reward_type').notNull().default(0), // 1预留 2福利赠送 3商品 4优惠券
+  rewardCoinType: smallint('reward_coin_type').notNull().default(1), // 1平台币 3盲盒币（reward_type=2）
+  rewardValue: varchar('reward_value', { length: 20 }).notNull().default(''),
+  num: smallint('num').notNull().default(1),
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})

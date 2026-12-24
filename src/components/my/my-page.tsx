@@ -28,19 +28,19 @@ const formatNumber = (value: number) => value.toLocaleString('en-US') // 对应 
 const fontOutfit: CSSProperties = { fontFamily: 'var(--font-outfit)' }
 
 const ORDER_LIST = [
-  { name: '全部', icon: '/static/images/my-order-2.png' },
-  { name: '待發貨', icon: '/static/images/my-order-3.png' },
-  { name: '已發貨', icon: '/static/images/my-order-4.png' },
-  { name: '已完成', icon: '/static/images/my-order-1.png' },
+  { name: '全部', icon: '/static/images/my-order-2.png', href: '/order?status=0' },
+  { name: '待發貨', icon: '/static/images/my-order-3.png', href: '/order?status=1' },
+  { name: '已發貨', icon: '/static/images/my-order-4.png', href: '/order?status=2' },
+  { name: '已完成', icon: '/static/images/my-order-1.png', href: '/order?status=3' },
 ]
 
 const SERVICE_LIST = [
-  { name: '贈送記錄', icon: '/static/images/my-other-1.png', permission: 'GIVE' as const },
-  { name: '收貨地址', icon: '/static/images/my-other-2.png' },
+  { name: '贈送記錄', icon: '/static/images/my-other-1.png', permission: 'GIVE' as const, href: '/give/record' },
+  { name: '收貨地址', icon: '/static/images/my-other-2.png', href: '/address' },
   { name: '兌換碼', icon: '/static/images/my-other-3.png', action: 'exchange' as const },
   { name: '優惠券', icon: '/static/images/my-other-4.png', href: '/coupon' },
-  { name: '流水排行', icon: '/static/images/my-other-5.png' },
-  { name: '心願訂單', icon: '/static/images/my-other-6.png' },
+  { name: '流水排行', icon: '/static/images/my-other-5.png', href: '/rank' },
+  { name: '心願訂單', icon: '/static/images/my-other-6.png', href: '/wish/order' },
 ]
 
 const VIP_TABS = [
@@ -110,13 +110,39 @@ export function MyPage() {
     setRechargeOpen(true)
   }
 
-  function handleExchange() {
+  async function handleExchange() {
     if (!exchangeCode.trim()) {
       showToast('請輸入兌換碼')
       return
     }
-    // 兑换接口尚未迁移，这里只给出提示
-    showToast('兌換功能尚未接入')
+    const token = getStoredToken()
+    if (!token) {
+      setLoginOpen(true)
+      return
+    }
+    try {
+      const res = await fetch('/api/client/user/bindInviteCode', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ invite_code: exchangeCode.trim() }),
+        cache: 'no-store',
+      })
+      const json = (await res.json()) as { code: number, msg?: string }
+      if (json.code === 0) {
+        showToast('兌換成功')
+        setExchangeOpen(false)
+        setExchangeCode('')
+      }
+      else {
+        showToast(json.msg || '兌換失敗')
+      }
+    }
+    catch {
+      showToast('兌換失敗')
+    }
   }
 
   return (
@@ -308,7 +334,11 @@ export function MyPage() {
             </div>
             <div className="grid grid-cols-4" style={{ gap: r(40), padding: `${r(10)} ${r(30)} ${r(30)}` }}>
               {ORDER_LIST.map(item => (
-                <div key={item.name} className="flex flex-col items-center" onClick={() => {}}>
+                <div
+                  key={item.name}
+                  className="flex flex-col items-center"
+                  onClick={() => router.push(item.href)} // 对齐旧 my.vue status=0..3
+                >
                   <img src={item.icon} alt="" style={{ width: r(53), height: r(53) }} />
                   <div className="font-medium text-[#001B2E]" style={{ marginTop: r(10), fontSize: r(22) }}>{item.name}</div>
                 </div>
@@ -335,35 +365,79 @@ export function MyPage() {
         </div>
       </div>
 
-      {/* 兑换码底部弹层（对应 wd-popup 兌換碼） */}
+      {/* 兑换码底部弹层（对齐旧 my.vue + layouts theme：buttonPrimaryBgColor #FFCB10） */}
       {exchangeOpen && (
         <div className="hx-overlay" style={{ alignItems: 'flex-end' }} onClick={() => setExchangeOpen(false)}>
           <div
             className="w-full bg-white"
-            style={{ paddingBottom: r(60), borderRadius: `${r(24)} ${r(24)} 0 0` }}
+            style={{
+              paddingBottom: r(60),
+              borderTopLeftRadius: r(24),
+              borderTopRightRadius: r(24),
+            }}
             onClick={e => e.stopPropagation()}
           >
-            <div className="text-center font-bold" style={{ padding: r(24), fontSize: r(24) }}>兌換碼</div>
+            <div className="text-center font-bold" style={{ padding: r(24), fontSize: r(24), color: '#000' }}>
+              兌換碼
+            </div>
             <div className="flex flex-col" style={{ gap: r(40), padding: r(24) }}>
+              {/* 对齐旧 wd-input：仅底部分割线 #dadada，无四周边框 */}
               <input
                 value={exchangeCode}
                 onChange={e => setExchangeCode(e.target.value)}
                 placeholder="請輸入兌換碼"
-                className="w-full border border-[#dcdcdc] outline-none"
-                style={{ height: r(70), padding: `0 ${r(24)}`, borderRadius: r(12), fontSize: r(26) }}
+                className="w-full outline-none"
+                style={{
+                  appearance: 'none',
+                  WebkitAppearance: 'none',
+                  boxSizing: 'border-box',
+                  height: r(68),
+                  padding: 0,
+                  margin: 0,
+                  border: 'none',
+                  borderRadius: 0,
+                  borderBottom: '1px solid #dadada',
+                  boxShadow: 'none',
+                  background: 'transparent',
+                  fontSize: r(28),
+                  color: '#000',
+                  lineHeight: 1,
+                }}
               />
               <button
                 type="button"
                 onClick={handleExchange}
-                className="bg-[#FFEA4B] font-semibold text-black"
-                style={{ height: r(88), borderRadius: r(44), fontSize: r(28) }}
+                style={{
+                  appearance: 'none',
+                  width: '100%',
+                  height: r(80),
+                  border: 'none',
+                  borderRadius: 999,
+                  background: '#FFCB10', // 旧 wd-button primary
+                  color: '#000000',
+                  fontSize: r(28),
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
               >
                 確認兌換
               </button>
             </div>
-            <div className="text-center text-[#a1a1a1]" style={{ padding: r(20), fontSize: r(20), lineHeight: 1.6 }}>
-              <div>憑兌換碼可以兌換專屬福利</div>
-              <div>最終解釋權為官方所有</div>
+            {/* 对齐 .welfare-tips / .tips-content：16rpx + gap 10rpx */}
+            <div style={{ padding: r(20), color: '#a1a1a1' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: r(10),
+                  alignItems: 'center',
+                  fontSize: r(16),
+                  lineHeight: 1.5,
+                }}
+              >
+                <div>憑兌換碼可以兌換專屬福利</div>
+                <div>最終解釋權為官方所有</div>
+              </div>
             </div>
           </div>
         </div>

@@ -151,6 +151,46 @@ export async function createAddress(uid: number, input: {
   })
 }
 
+// POST /address/editAddress — 对齐 AddressController::editAddress
+export async function editAddress(uid: number, input: {
+  addressId: number
+  username: string
+  phone: string
+  cityId: number
+  city: string
+  districtId: number
+  district: string
+  detail: string
+  isDefault: number
+}) {
+  return withUserLock(uid, 1, async () => {
+    const [row] = await db
+      .select()
+      .from(mhAddress)
+      .where(and(eq(mhAddress.addressId, input.addressId), eq(mhAddress.status, STATUS_NORMAL)))
+      .limit(1)
+    if (!row || Number(row.uid) !== uid) throw new AddressError('未找到收貨地址')
+
+    if (input.isDefault === IS_DEFAULT_YES) await clearDefaultAddress(uid)
+
+    await db
+      .update(mhAddress)
+      .set({
+        username: input.username,
+        phone: input.phone,
+        cityId: input.cityId,
+        city: input.city,
+        districtId: input.districtId,
+        district: input.district,
+        detail: input.detail,
+        isDefault: input.isDefault,
+        updateTime: getHongKongNow(),
+      })
+      .where(eq(mhAddress.addressId, input.addressId))
+    return null
+  })
+}
+
 // POST /address/defaultAddress — 切换默认
 export async function toggleDefaultAddress(uid: number, addressId: number) {
   return withUserLock(uid, 1, async () => {
@@ -179,7 +219,7 @@ export async function deleteAddress(uid: number, addressId: number) {
       .from(mhAddress)
       .where(and(eq(mhAddress.addressId, addressId), eq(mhAddress.status, STATUS_NORMAL)))
       .limit(1)
-    if (!row || Number(row.uid) !== uid) throw new AddressError('地址不存在')
+    if (!row || Number(row.uid) !== uid) throw new AddressError('未找到收貨地址')
 
     await db
       .update(mhAddress)

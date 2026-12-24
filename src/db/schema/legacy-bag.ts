@@ -75,6 +75,37 @@ export const mhShippingOrderGoods = pgTable('mh_shipping_order_goods', {
   createTime: timestamp('create_time', { withTimezone: true }),
 })
 
+// 快递公司（线上已有，仅补 Drizzle；C 端列表取 name）
+export const mhExpress = pgTable('mh_express', {
+  expressId: bigint('express_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_express_express_id_seq'::regclass)`),
+  name: varchar('name', { length: 64 }).notNull().default(''),
+  weigh: integer('weigh').notNull().default(0),
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+})
+
+// 发货物流单
+export const mhShippingOrderExpress = pgTable('mh_shipping_order_express', {
+  shippingOrderExpressId: bigint('shipping_order_express_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_shipping_order_express_shipping_order_express_id_seq'::regclass)`),
+  shippingOrderId: bigint('shipping_order_id', { mode: 'number' }).notNull().default(0),
+  expressId: bigint('express_id', { mode: 'number' }).notNull().default(0),
+  expressNo: varchar('express_no', { length: 64 }).notNull().default(''),
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+})
+
+// 发货物流单 ↔ 订单商品行
+export const mhShippingOrderExpressGoods = pgTable('mh_shipping_order_express_goods', {
+  shippingOrderExpressGoodsId: bigint('shipping_order_express_goods_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_shipping_order_express_goods_shipping_order_express_goods_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  shippingOrderExpressId: bigint('shipping_order_express_id', { mode: 'number' }).notNull().default(0),
+  shippingOrderId: bigint('shipping_order_id', { mode: 'number' }).notNull().default(0),
+  shippingOrderGoodsId: bigint('shipping_order_goods_id', { mode: 'number' }).notNull().default(0),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull().default(0),
+  num: integer('num').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+})
+
 export const mhCasingOrder = pgTable('mh_casing_order', {
   casingOrderId: bigint('casing_order_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_casing_order_casing_order_id_seq'::regclass)`),
   orderId: bigint('order_id', { mode: 'number' }).notNull(),
