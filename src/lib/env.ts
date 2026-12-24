@@ -28,3 +28,20 @@ export function getAuthSecret(): string {
 export function getAppUrl(): string {
   return process.env.NEXT_PUBLIC_APP_URL?.trim() || 'http://localhost:3004'
 }
+
+/** 图片上传驱动：oss（默认）/ s3；与旧后端 STORES_DRIVE 对齐 */
+export function getStoresDrive(): 'oss' | 's3' {
+  const v = (process.env.STORES_DRIVE || 'oss').trim().toLowerCase()
+  return v === 's3' ? 's3' : 'oss'
+}
+
+/** 阿里云 OSS（图片上传）；变量名与旧 tw_backend 一致 */
+export function getOssConfig() {
+  return {
+    accessKeyId: process.env.OSS_ACCESS_KEY_ID?.trim() || '',
+    accessKeySecret: process.env.OSS_ACCESS_KEY_SECRET?.trim() || '',
+    bucket: process.env.OSS_BUCKET?.trim() || '',
+    endpoint: process.env.OSS_ENDPOINT?.trim() || '',
+    directory: process.env.OSS_DIRECTORY?.trim() || '',
+  }
+}

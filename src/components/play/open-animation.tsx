@@ -99,6 +99,7 @@ export function OpenAnimation({
   welfareMode,
   levelPrizeList = [],
   skipAnimation = false,
+  isBox = false, // 赏袋开宝箱：对齐旧 is-box，强制票券+翻牌不走 LoopBox
   stagesBarrier,
   onClose,
   onAgain,
@@ -112,6 +113,7 @@ export function OpenAnimation({
   welfareMode?: WelfareTaskMode // 旧魔王结果福利走 BOUNDLESS(playType=1)
   levelPrizeList?: LoopboxLevelPrizeGroup[]
   skipAnimation?: boolean
+  isBox?: boolean
   stagesBarrier?: StagesBarrierAnim
   onClose: () => void
   onAgain?: () => void
@@ -126,8 +128,8 @@ export function OpenAnimation({
   const [welfareShow, setWelfareShow] = useState(false) // 对齐旧 welfareTaskShow → pb
   const againAtRef = useRef(0) // 对齐旧 throttle(again, 1200)
   const welfareWrapRef = useRef<HTMLDivElement>(null)
-  // TOUCH/DIY 对齐旧 custom-animation：票面弹入+flip，不走 LoopBox（CASING 才借 BOUNDLESS）
-  const useLoopbox = mode === 'KING' || mode === 'BOUNDLESS'
+  // TOUCH/DIY 对齐旧 custom-animation：票面弹入+flip，不走 LoopBox；开宝箱 isBox 同理
+  const useLoopbox = !isBox && (mode === 'KING' || mode === 'BOUNDLESS')
   const reveal = useLoopbox ? 'flash' : 'flip'
   const resultWelfareMode: WelfareTaskMode = welfareMode
     ?? (mode === 'KING'

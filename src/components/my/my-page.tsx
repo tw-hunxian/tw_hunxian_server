@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { BottomTabbar } from '@/components/home/bottom-tabbar'
 import type { ClientUserInfo } from '@/components/auth/login-modal'
 import { fetchUserInfo, getStoredToken, LoginModal } from '@/components/auth/login-modal'
+import { RechargeModal } from '@/components/pay/recharge-modal'
 import { COIN_UNIT } from '@/lib/home-mock'
 
 // 平台积分名称（对应 configStore.platformConfig.POINTS），接入配置接口后替换
@@ -43,11 +44,11 @@ const SERVICE_LIST = [
 ]
 
 const VIP_TABS = [
-  { name: '升級有禮', icon: '/static/images/my-viptab-1.png', href: '' },
+  { name: '升級有禮', icon: '/static/images/my-viptab-1.png', href: '/vip/upgrade' },
   { name: `${POINTS_NAME}小屋`, icon: '/static/images/my-viptab-2.png', href: '/vip/points' },
   { name: '我的勛章', icon: '/static/images/my-viptab-3.png', href: '/vip/medal' },
-  { name: `${POINTS_NAME}商城`, icon: '/static/images/my-viptab-4.png', href: '' },
-  { name: '展館', icon: '/static/images/my-viptab-5.png', href: '' },
+  { name: `${POINTS_NAME}商城`, icon: '/static/images/my-viptab-4.png', href: '/vip/mall' },
+  { name: '展館', icon: '/static/images/my-viptab-5.png', href: '/exhibition' },
 ]
 
 export function MyPage() {
@@ -56,6 +57,7 @@ export function MyPage() {
   const [exchangeCode, setExchangeCode] = useState('')
   const [toast, setToast] = useState<string | null>(null)
   const [loginOpen, setLoginOpen] = useState(false)
+  const [rechargeOpen, setRechargeOpen] = useState(false)
   const [userInfo, setUserInfo] = useState<ClientUserInfo | null>(null)
 
   // 页面加载时用本地 token 恢复登录态（对应旧版 userStore.updateUserInfo）
@@ -85,9 +87,27 @@ export function MyPage() {
     if (item.href) router.push(item.href)
   }
 
+  // 对齐旧 handleUserInfo：已登录进個人資料，未登录弹登录
+  function handleUserInfo() {
+    if (!user) {
+      setLoginOpen(true)
+      return
+    }
+    router.push('/user')
+  }
+
   function handleCopyCode() {
-    if (!user) return
-    navigator.clipboard?.writeText(user.code).then(() => showToast('複製成功'))
+    if (!user?.code) return
+    navigator.clipboard?.writeText(user.code).then(() => showToast('複製成功')).catch(() => showToast('複製失敗'))
+  }
+
+  // 对齐旧 handleRecharge：打开储值弹窗（第三方支付暂未接入）
+  function handleRecharge() {
+    if (!user) {
+      setLoginOpen(true)
+      return
+    }
+    setRechargeOpen(true)
   }
 
   function handleExchange() {
@@ -118,9 +138,9 @@ export function MyPage() {
 
       <div className="hx-scroll">
         <div className="box-border" style={{ paddingBottom: 54 }}>
-          {/* 用户信息区：未登录显示「點擊登錄」，已登录显示昵称、ID、VIP 进度 */}
+          {/* 用户信息区：对齐旧 my.vue 头像/ID复制/VIP規則 */}
           <div className="flex items-end" style={{ paddingBottom: r(20), paddingLeft: r(30) }}>
-            <div className="relative flex flex-col items-center" onClick={() => { if (!user) setLoginOpen(true) }}>
+            <div className="relative flex flex-col items-center" style={{ cursor: 'pointer' }} onClick={handleUserInfo}>
               {user && user.vip_level > 0 && (
                 <img src="/static/images/my-crown.png" alt="" style={{ width: r(90), height: r(68), marginBottom: r(-20) }} />
               )}
@@ -139,23 +159,55 @@ export function MyPage() {
                       <div className="line-clamp-1 break-all font-semibold" style={{ fontSize: r(36), lineHeight: 1 }}>
                         {user.nickname}
                       </div>
-                      <div
-                        className="flex items-center font-semibold"
-                        style={{ fontSize: r(20), marginLeft: r(20), gap: r(10), cursor: 'pointer' }}
+                      {/* 对齐 wd-text + file-copy：点整段复制 */}
+                      <button
+                        type="button"
                         onClick={handleCopyCode}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: r(6),
+                          marginLeft: r(20),
+                          padding: 0,
+                          border: 'none',
+                          background: 'transparent',
+                          cursor: 'pointer',
+                          fontSize: r(20),
+                          fontWeight: 600,
+                          color: '#000',
+                          lineHeight: 1,
+                        }}
                       >
                         {`ID: ${user.code} `}
-                      </div>
+                        <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden style={{ flexShrink: 0 }}>
+                          <path fill="#000" d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z" />
+                        </svg>
+                      </button>
                     </div>
                     <div className="flex flex-col" style={{ gap: r(10) }}>
                       <div className="flex items-end justify-between" style={{ marginTop: r(6) }}>
                         <div className="hx-vip-stroke" data-text={`VIP ${vip.vip_level}`} style={{ fontSize: r(32), lineHeight: 1, fontFamily: 'var(--font-title)' }}>
                           {`VIP ${vip.vip_level}`}
                         </div>
-                        <div className="flex items-center font-semibold" style={{ gap: r(10), fontSize: r(24) }}>
+                        <button
+                          type="button"
+                          onClick={() => router.push('/article?id=22')}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: r(10),
+                            padding: 0,
+                            border: 'none',
+                            background: 'transparent',
+                            cursor: 'pointer',
+                            fontSize: r(24),
+                            fontWeight: 600,
+                            color: '#000',
+                          }}
+                        >
                           VIP規則
                           <img src="/static/images/my-arrow.png" alt="" style={{ width: r(34), height: r(26) }} />
-                        </div>
+                        </button>
                       </div>
                       <div className="overflow-hidden rounded-full bg-[#fff7db]" style={{ marginTop: r(6), height: r(10) }}>
                         <div
@@ -174,7 +226,7 @@ export function MyPage() {
                   </div>
                 )
               : (
-                  <div className="flex flex-1 cursor-pointer self-center" style={{ paddingLeft: r(30), paddingRight: r(30) }} onClick={() => setLoginOpen(true)}>
+                  <div className="flex flex-1 cursor-pointer self-center" style={{ paddingLeft: r(30), paddingRight: r(30) }} onClick={handleUserInfo}>
                     <div className="font-bold" style={{ fontSize: r(36) }}>點擊登錄</div>
                   </div>
                 )}
@@ -216,7 +268,11 @@ export function MyPage() {
                     每日紅利
                   </div>
                   {PERM.RECHARGE_SWITCH && (
-                    <div className="rounded-full bg-[#FFEA4B] text-center" style={{ paddingTop: r(16), paddingBottom: r(16) }}>
+                    <div
+                      className="cursor-pointer rounded-full bg-[#FFEA4B] text-center"
+                      style={{ paddingTop: r(16), paddingBottom: r(16) }}
+                      onClick={handleRecharge}
+                    >
                       儲值
                     </div>
                   )}
@@ -321,6 +377,17 @@ export function MyPage() {
           setUserInfo(loggedUser)
           setLoginOpen(false)
         }}
+      />
+
+      <RechargeModal
+        open={rechargeOpen}
+        unit={COIN_UNIT}
+        onClose={() => setRechargeOpen(false)}
+        onNeedLogin={() => {
+          setRechargeOpen(false)
+          setLoginOpen(true)
+        }}
+        onToast={showToast}
       />
 
       {toast && <div className="hx-toast">{toast}</div>}

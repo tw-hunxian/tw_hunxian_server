@@ -220,7 +220,7 @@ html {
   padding-bottom: 83%;
 }
 
-.hx-swiper-wrap--roll {
+.hx-swiper-wrap--hot {
   margin-bottom: calc(-134 * var(--rpx));
 }
 
@@ -344,9 +344,9 @@ html {
   object-fit: contain;
 }
 
-/* ---------- Roll 房 ---------- */
+/* ---------- 近期热门（对齐旧 home-hot-bg） ---------- */
 
-.hx-roll {
+.hx-hot {
   position: relative;
   box-sizing: border-box;
   display: flex;
@@ -355,103 +355,43 @@ html {
   width: calc(689 * var(--rpx));
   height: calc(418 * var(--rpx));
   margin: 0 auto;
-  padding: 0 calc(24 * var(--rpx)) calc(40 * var(--rpx));
-  cursor: pointer;
+  padding: 0 calc(24 * var(--rpx)) calc(24 * var(--rpx));
 }
 
-.hx-roll-bg {
+.hx-hot-bg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
 
-.hx-roll-more {
+.hx-hot-more {
   position: absolute;
   top: 0;
   right: 0;
   width: calc(227 * var(--rpx));
   height: calc(88 * var(--rpx));
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
 }
 
-.hx-roll-more-inner {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 200%;
-  height: 200%;
-  transform-origin: left bottom;
-  animation: hx-hot-more-swing 2.2s ease-in-out infinite both;
-}
-
-.hx-roll-more-inner img {
+.hx-hot-more img {
   width: 100%;
   height: 100%;
+  display: block;
 }
 
-/* 字重 700：全局 :where(.hx-shell *) 会给每个子元素单独写 500，所以标题、分隔符、提示文字需要逐个设置 */
-.hx-roll-head {
+.hx-hot-scroll-wrap {
   position: relative;
-  display: flex;
-  align-items: center;
-  padding-bottom: calc(16 * var(--rpx));
-  font-size: calc(26 * var(--rpx));
-  font-weight: 700;
-  color: #fff;
+  z-index: 1;
 }
 
-.hx-roll-avatar {
-  flex-shrink: 0;
-  /* 老版头像按 content-box 计算：20px 内容 + 1px 边框 = 22px，整行 30px；不能用全局 border-box，否则少 2px */
-  box-sizing: content-box;
-  width: calc(40 * var(--rpx));
-  height: calc(40 * var(--rpx));
-  margin-right: calc(8 * var(--rpx));
-  object-fit: cover;
-  background: #fff;
-  border: 1px solid #fff;
-  border-radius: 50%;
-}
-
-.hx-roll-title {
-  min-width: 0;
-  font-weight: 700;
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
-}
-
-.hx-roll-sep {
-  padding: 0 calc(16 * var(--rpx));
-  font-size: calc(12 * var(--rpx));
-  font-weight: 700;
-}
-
-.hx-roll-hint {
-  flex-shrink: 0;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-/* 老版 h-188rpx 按 content-box 计算：188rpx 为内容区高，pt-18rpx 与 2px 边框在外侧，奖品卡 172rpx 才不会被裁切 */
-.hx-roll-list {
-  position: relative;
-  box-sizing: content-box;
-  height: calc(188 * var(--rpx));
-  padding: calc(18 * var(--rpx)) calc(14 * var(--rpx)) 0;
-  background: rgba(255, 255, 255, 0.7);
-  border: 2px solid #000;
-  border-radius: calc(20 * var(--rpx));
-  box-shadow: 0 0 2px 0 rgba(255, 255, 255, 0.3);
-}
-
-/* 对应老版 custom-x-scroll：奖品卡贴内容区顶部排列（卡高 172rpx，内容区 188rpx，底部余 16rpx） */
 .hx-xscroll {
   display: flex;
   align-items: flex-start;
   gap: calc(16 * var(--rpx));
-  height: 100%;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -461,64 +401,148 @@ html {
   display: none;
 }
 
-.hx-roll-item {
-  position: relative;
+.hx-hot-item {
   flex-shrink: 0;
-  width: calc(152 * var(--rpx));
-  height: calc(172 * var(--rpx));
+  width: calc(200 * var(--rpx));
+  border: 1px solid #000;
+  border-radius: calc(16 * var(--rpx));
+  background: #000;
   cursor: pointer;
+  overflow: hidden;
 }
 
-.hx-roll-cover {
+.hx-hot-item-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(38 * var(--rpx));
+  overflow: hidden;
+  background: #000;
+  border-top-left-radius: calc(16 * var(--rpx));
+  border-top-right-radius: calc(16 * var(--rpx));
+}
+
+.hx-hot-item-knob {
+  position: relative;
+  width: 30%;
+  height: 25%;
+  border-radius: 999px;
+  background: #ab9cff;
+}
+
+.hx-hot-item-knob-dot {
+  position: absolute;
+  left: 50%;
+  top: -50%;
+  width: calc(14 * var(--rpx));
+  height: calc(14 * var(--rpx));
+  border-radius: 50%;
+  background: #ab9cff;
+  transform: translateX(-50%);
+}
+
+.hx-hot-item-flame {
+  position: absolute;
+  left: calc(10 * var(--rpx));
+  top: 50%;
+  width: calc(31 * var(--rpx));
+  height: calc(35 * var(--rpx));
+  transform: translateY(-50%);
+  object-fit: contain;
+}
+
+.hx-hot-barcode {
+  position: absolute;
+  top: 50%;
+  right: calc(10 * var(--rpx));
+  width: 20%;
+  height: calc(20 * var(--rpx));
+  margin-top: calc(-10 * var(--rpx));
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.5) 0px,
+    rgba(255, 255, 255, 0.5) 0.5px,
+    transparent 1px,
+    transparent 2px
+  );
+}
+
+.hx-hot-item-body {
+  box-sizing: border-box;
+  padding: calc(10 * var(--rpx));
+  background: #fff;
+  border-bottom-left-radius: calc(16 * var(--rpx));
+  border-bottom-right-radius: calc(16 * var(--rpx));
+}
+
+.hx-hot-cover-wrap {
   position: relative;
   box-sizing: border-box;
-  width: calc(152 * var(--rpx));
-  height: calc(152 * var(--rpx));
-  overflow: hidden;
-  background: #f7efcc;
-  border: 2px solid #000;
+  padding: 1px;
+  background: #000;
   border-radius: 8px;
 }
 
-.hx-roll-cover img {
+.hx-hot-cover {
+  position: relative;
+  width: 100%;
+  padding-bottom: 100%;
+}
+
+.hx-hot-cover img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  border-radius: 8px;
 }
 
-.hx-roll-price {
+.hx-hot-price {
   position: absolute;
-  bottom: 0;
-  left: 50%;
-  padding: calc(4 * var(--rpx)) calc(12 * var(--rpx));
-  white-space: nowrap;
-  background: #ffcc00;
-  border: 2px solid #000;
+  right: calc(-6 * var(--rpx));
+  bottom: -2px;
+  padding: 2px;
   border-radius: 999px;
-  transform: translateX(-50%);
+  background: linear-gradient(to right, #fdea3e, #FFFBDA, #fdea3e);
+  transform: perspective(1px) rotate(-16deg);
 }
 
-.hx-roll-price-inner {
+.hx-hot-price-inner {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: center;
   min-width: calc(60 * var(--rpx));
+  padding: calc(12 * var(--rpx)) calc(6 * var(--rpx));
   line-height: 1;
   color: #000;
+  border-radius: 999px;
+  border-top: 1px solid #000;
+  border-bottom: 1px solid #000;
 }
 
-.hx-roll-price-value {
+.hx-hot-price-value {
   font-family: var(--font-outfit);
-  font-size: calc(24 * var(--rpx));
+  font-size: 14px;
   font-weight: 700;
 }
 
-.hx-roll-price-unit {
+.hx-hot-price-unit {
   margin-left: calc(2 * var(--rpx));
-  font-size: calc(18 * var(--rpx));
-  white-space: nowrap;
+  font-size: 8px;
+}
+
+.hx-hot-name {
+  display: -webkit-box;
+  margin-top: calc(10 * var(--rpx));
+  overflow: hidden;
+  font-size: calc(20 * var(--rpx));
+  font-weight: 600;
+  line-height: calc(30 * var(--rpx));
+  color: #000;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
 }
 
 /* ---------- 一级玩法 Tab（横向滚动） ---------- */

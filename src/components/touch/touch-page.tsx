@@ -8,6 +8,7 @@ import {
   LimitedPreviewModal,
   type PayOrderDetail,
 } from '@/components/pay/preview-modal'
+import { RechargeModal } from '@/components/pay/recharge-modal'
 import { OpenAnimation } from '@/components/play/open-animation'
 import { TouchPrizeListModal, type TouchPrizeItem } from '@/components/touch/prize-list-modal'
 import { TouchPrizeRecordModal } from '@/components/touch/prize-record-modal'
@@ -181,6 +182,7 @@ function TouchPageInner() {
   const [rulesOpen, setRulesOpen] = useState(false)
   const [rulesHtml, setRulesHtml] = useState('')
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [rechargeOpen, setRechargeOpen] = useState(false)
   const [lotteryOpen, setLotteryOpen] = useState(false)
   const [lotteryPrize, setLotteryPrize] = useState<PayOrderDetail | null>(null)
   const [specialOpen, setSpecialOpen] = useState(false)
@@ -1062,6 +1064,7 @@ function TouchPageInner() {
           setPreviewOpen(false)
           setLoginOpen(true)
         }}
+        onNeedRecharge={() => setRechargeOpen(true)}
         onSuccess={(detailResult) => {
           const oid = Number((detailResult as PayOrderDetail & { order_id?: number }).order_id ?? 0)
           const wishes = (detailResult as PayOrderDetail & { wish_list?: TouchWishItem[] }).wish_list ?? []
@@ -1070,6 +1073,16 @@ function TouchPageInner() {
           setWishShow(true)
           setPlayGame(true)
           if (detail && detail.box.free_lottery_num > 0) void loadDetail()
+        }}
+        onToast={showToast}
+      />
+
+      <RechargeModal
+        open={rechargeOpen}
+        onClose={() => setRechargeOpen(false)}
+        onNeedLogin={() => {
+          setRechargeOpen(false)
+          setLoginOpen(true)
         }}
         onToast={showToast}
       />

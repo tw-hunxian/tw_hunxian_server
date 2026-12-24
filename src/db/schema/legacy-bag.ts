@@ -12,9 +12,66 @@ export const mhPrizeBag = pgTable('mh_prize_bag', {
   costPrice: bigint('cost_price', { mode: 'number' }).notNull().default(0), // 分
   recoveryPrice: bigint('recovery_price', { mode: 'number' }).notNull().default(0), // 分
   sourceId: integer('source_id').notNull().default(0),
-  actionStatus: smallint('action_status'), // 0正常 1保险箱 5未拆箱 7盲盒商品等
+  actionStatus: smallint('action_status'), // 0正常 1保险箱 2分解 4实体发货 5未拆箱 7盲盒商品等
   actionTime: timestamp('action_time', { withTimezone: true }),
   customData: text('custom_data'),
+  createTime: timestamp('create_time', { withTimezone: true }),
+})
+
+// 用户收货地址（线上表已有，仅补 Drizzle）
+export const mhAddress = pgTable('mh_address', {
+  addressId: bigint('address_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_address_address_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  username: varchar('username', { length: 64 }).notNull().default(''),
+  phone: varchar('phone', { length: 32 }).notNull().default(''),
+  cityId: bigint('city_id', { mode: 'number' }).notNull().default(0),
+  city: varchar('city', { length: 64 }).notNull().default(''),
+  districtId: bigint('district_id', { mode: 'number' }).notNull().default(0),
+  district: varchar('district', { length: 64 }).notNull().default(''),
+  detail: varchar('detail', { length: 255 }).notNull().default(''),
+  isDefault: smallint('is_default').notNull().default(0), // 1默认
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+// 发货运费订单
+export const mhShippingOrder = pgTable('mh_shipping_order', {
+  shippingOrderId: bigint('shipping_order_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_shipping_order_shipping_order_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  orderNo: varchar('order_no', { length: 64 }).notNull().default(''),
+  isPay: smallint('is_pay').notNull().default(0),
+  payChannel: varchar('pay_channel', { length: 16 }).notNull().default(''),
+  totalPrice: bigint('total_price', { mode: 'number' }).notNull().default(0), // 分
+  price: bigint('price', { mode: 'number' }).notNull().default(0), // 现金应付，分
+  integral: bigint('integral', { mode: 'number' }).notNull().default(0), // 平台币，分
+  invoiceType: smallint('invoice_type').notNull().default(0),
+  invoiceValue: varchar('invoice_value', { length: 255 }).notNull().default(''),
+  userName: varchar('user_name', { length: 64 }).notNull().default(''),
+  userPhone: varchar('user_phone', { length: 32 }).notNull().default(''),
+  userAddress: varchar('user_address', { length: 255 }).notNull().default(''),
+  tradeNo: varchar('trade_no', { length: 64 }).notNull().default(''),
+  platformNo: varchar('platform_no', { length: 64 }).notNull().default(''),
+  payTime: timestamp('pay_time', { withTimezone: true }),
+  isFailed: smallint('is_failed').notNull().default(0),
+  failedDesc: varchar('failed_desc', { length: 255 }).notNull().default(''),
+  isRefund: smallint('is_refund').notNull().default(0),
+  refundTime: timestamp('refund_time', { withTimezone: true }),
+  issueInvoice: smallint('issue_invoice').notNull().default(0),
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+})
+
+// 发货订单商品行
+export const mhShippingOrderGoods = pgTable('mh_shipping_order_goods', {
+  shippingOrderGoodsId: bigint('shipping_order_goods_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_shipping_order_goods_shipping_order_goods_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  shippingOrderId: bigint('shipping_order_id', { mode: 'number' }).notNull().default(0),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull().default(0),
+  num: integer('num').notNull().default(0),
+  isSend: smallint('is_send').notNull().default(0),
+  isReceive: smallint('is_receive').notNull().default(0),
+  status: smallint('status').notNull().default(0),
   createTime: timestamp('create_time', { withTimezone: true }),
 })
 
@@ -144,4 +201,31 @@ export const mhDiyOrder = pgTable('mh_diy_order', {
   probability: numeric('probability', { precision: 10, scale: 2, mode: 'number' }).notNull().default(0), // 展示概率%
   createTime: timestamp('create_time', { withTimezone: true }),
   // 现库/旧插入不写 update_time
+})
+
+// 商品盲盒奖池（goods_type=4 的盒子内赏品）
+export const mhGoodsBoxPrize = pgTable('mh_goods_box_prize', {
+  goodsBoxPrizeId: bigint('goods_box_prize_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_goods_box_prize_goods_box_prize_id_seq'::regclass)`),
+  goodsBoxId: bigint('goods_box_id', { mode: 'number' }).notNull(), // 盒子商品 goods_id
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull(),
+  level: integer('level').notNull().default(0),
+  probability: integer('probability').notNull().default(0), // 最小 0.001%，存整数权重
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+// 用户开盲盒记录
+export const mhUserOpenGoodsBoxRecords = pgTable('mh_user_open_goods_box_records', {
+  openGoodsBoxRecordsId: bigint('open_goods_box_records_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_user_open_goods_box_records_open_goods_box_records_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull(),
+  prizeBagId: bigint('prize_bag_id', { mode: 'number' }).notNull(),
+  mainOrderId: bigint('main_order_id', { mode: 'number' }).notNull().default(0),
+  extendId: bigint('extend_id', { mode: 'number' }).notNull().default(0), // 子单或领取记录 id
+  sourceId: smallint('source_id').notNull().default(0),
+  goodsBoxId: bigint('goods_box_id', { mode: 'number' }).notNull(),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull(), // 开出的商品
+  customData: text('custom_data'),
+  openType: smallint('open_type').notNull().default(0), // 0手动 1自动
+  createTime: timestamp('create_time', { withTimezone: true }),
 })

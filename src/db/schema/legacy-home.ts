@@ -199,6 +199,7 @@ export const mhLimited = pgTable('mh_limited', {
   channel: smallint('channel').notNull().default(63), // 可见平台位掩码，63 全部，与旧库 channel & ? > 0 一致
   num: integer('num').notNull().default(0), // 总箱数
   limitNum: integer('limit_num').notNull().default(0), // 限购，0不限
+  recommend: smallint('recommend').notNull().default(0), // 1推荐到首页热门
   weigh: integer('weigh').notNull().default(0),
   isRelease: smallint('is_release').notNull().default(1),
   status: smallint('status').notNull().default(0),
@@ -319,6 +320,7 @@ export const mhBoundless = pgTable('mh_boundless', {
   tagColor: varchar('tag_color', { length: 16 }).notNull().default(''),
   tagBgColor: varchar('tag_bg_color', { length: 16 }).notNull().default(''),
   channel: integer('channel').notNull().default(31),
+  recommend: smallint('recommend').notNull().default(0), // 1推荐到首页热门
   weigh: integer('weigh').notNull().default(0),
   isRelease: smallint('is_release').notNull().default(1),
   status: smallint('status').notNull().default(0),
@@ -339,6 +341,7 @@ export const mhStages = pgTable('mh_stages', {
   tagColor: varchar('tag_color', { length: 16 }).notNull().default(''),
   tagBgColor: varchar('tag_bg_color', { length: 16 }).notNull().default(''),
   channel: smallint('channel').notNull().default(63), // 可见平台位掩码，63 全部，与旧库 channel & ? > 0 一致
+  recommend: smallint('recommend').notNull().default(0), // 1推荐到首页热门
   weigh: integer('weigh').notNull().default(0),
   isRelease: smallint('is_release').notNull().default(1),
   status: smallint('status').notNull().default(0),
@@ -360,6 +363,7 @@ export const mhCasing = pgTable('mh_casing', {
   tagColor: varchar('tag_color', { length: 16 }).notNull().default(''),
   tagBgColor: varchar('tag_bg_color', { length: 16 }).notNull().default(''),
   channel: smallint('channel').notNull().default(63), // 可见平台位掩码，63 全部，与旧库 channel & ? > 0 一致
+  recommend: smallint('recommend').notNull().default(0), // 1推荐到首页热门
   weigh: integer('weigh').notNull().default(0),
   isRelease: smallint('is_release').notNull().default(1),
   status: smallint('status').notNull().default(0),

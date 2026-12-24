@@ -12,6 +12,7 @@ import {
   type SelectPrizeType,
 } from '@/components/diy/select-prize-modal'
 import { LimitedPreviewModal, type PayOrderDetail } from '@/components/pay/preview-modal'
+import { RechargeModal } from '@/components/pay/recharge-modal'
 import { OpenAnimation } from '@/components/play/open-animation'
 import { WelfareTask } from '@/components/welfare/welfare-task'
 import type { ApiResult } from '@/lib/response'
@@ -169,6 +170,7 @@ export function DiyPage() {
   const [rulesOpen, setRulesOpen] = useState(false)
   const [rulesHtml, setRulesHtml] = useState('')
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [rechargeOpen, setRechargeOpen] = useState(false)
   const [previewParams, setPreviewParams] = useState<{
     wish_id: number
     floors_id: number
@@ -1059,6 +1061,7 @@ export function DiyPage() {
           setPreviewOpen(false)
           setLoginOpen(true)
         }}
+        onNeedRecharge={() => setRechargeOpen(true)}
         onToast={showToast}
         onFail={() => {
           setAnimOpen(false)
@@ -1069,6 +1072,17 @@ export function DiyPage() {
           setLotteryPrize(remapDiyPayResult(detail))
           setAnimOpen(true)
         }}
+      />
+
+      <RechargeModal
+        open={rechargeOpen}
+        unit={UNIT}
+        onClose={() => setRechargeOpen(false)}
+        onNeedLogin={() => {
+          setRechargeOpen(false)
+          setLoginOpen(true)
+        }}
+        onToast={showToast}
       />
 
       <OpenAnimation

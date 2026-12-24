@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { getStoredToken, LoginModal } from '@/components/auth/login-modal'
 import { LimitedPreviewModal } from '@/components/pay/preview-modal'
+import { RechargeModal } from '@/components/pay/recharge-modal'
 import type { ApiResult } from '@/lib/response'
 
 const r = (value: number) => `calc(${value} * var(--rpx))`
@@ -30,6 +31,7 @@ function MallPointsPageInner() {
   const pointsMallId = Number(searchParams.get('points_mall_id') ?? 0)
   const [loginOpen, setLoginOpen] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [rechargeOpen, setRechargeOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [mall, setMall] = useState<MallDetail | null>(null)
   const [buying, setBuying] = useState(false)
@@ -265,9 +267,20 @@ function MallPointsPageInner() {
           setPreviewOpen(false)
           setLoginOpen(true)
         }}
+        onNeedRecharge={() => setRechargeOpen(true)}
         onSuccess={() => {
           showToast('購買成功')
           void loadDetail()
+        }}
+        onToast={showToast}
+      />
+
+      <RechargeModal
+        open={rechargeOpen}
+        onClose={() => setRechargeOpen(false)}
+        onNeedLogin={() => {
+          setRechargeOpen(false)
+          setLoginOpen(true)
         }}
         onToast={showToast}
       />

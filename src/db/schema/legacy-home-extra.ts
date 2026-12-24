@@ -176,6 +176,21 @@ export const mhPointsLog = pgTable('mh_points_log', {
   createTime: timestamp('create_time', { withTimezone: true }),
 })
 
+// 游戏币流水；source_id=2 赏袋分解
+export const mhGameCoinLog = pgTable('mh_game_coin_log', {
+  gameCoinLogId: bigint('game_coin_log_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_game_coin_log_game_coin_log_id_seq'::regclass)`),
+  adminId: bigint('admin_id', { mode: 'number' }).notNull().default(0),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  type: smallint('type').notNull().default(0), // 1加 2减
+  before: bigint('before', { mode: 'number' }).notNull().default(0),
+  num: bigint('num', { mode: 'number' }).notNull().default(0),
+  after: bigint('after', { mode: 'number' }).notNull().default(0),
+  introduce: varchar('introduce', { length: 255 }).notNull().default(''),
+  remark: text('remark'),
+  sourceId: smallint('source_id').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+})
+
 // 盲盒币流水；source_id=7 购买一番赏
 export const mhBoxCoinLog = pgTable('mh_box_coin_log', {
   boxCoinLogId: bigint('box_coin_log_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_box_coin_log_box_coin_log_id_seq'::regclass)`),
@@ -264,6 +279,29 @@ export const mhExhibitionGoods = pgTable('mh_exhibition_goods', {
   exhibitionId: bigint('exhibition_id', { mode: 'number' }).notNull().default(0),
   goodsId: bigint('goods_id', { mode: 'number' }).notNull().default(0),
   status: smallint('status').notNull().default(0),
+})
+
+// 展馆奖励；reward_type 1商品 2优惠券 3平台币 4积分 5盲盒币
+export const mhExhibitionReward = pgTable('mh_exhibition_reward', {
+  exhibitionRewardId: bigint('exhibition_reward_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_exhibition_reward_exhibition_reward_id_seq'::regclass)`),
+  exhibitionId: bigint('exhibition_id', { mode: 'number' }).notNull().default(0),
+  rewardType: smallint('reward_type').notNull().default(0),
+  rewardValue: integer('reward_value').notNull().default(0),
+  num: integer('num').notNull().default(1),
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+export const mhUserExhibitionRewardReceiveRecords = pgTable('mh_user_exhibition_reward_receive_records', {
+  userExhibitionRewardId: bigint('user_exhibition_reward_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_user_exhibition_reward_receive_records_user_exhibition_reward_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  exhibitionId: bigint('exhibition_id', { mode: 'number' }).notNull().default(0),
+  rewardType: smallint('reward_type').notNull().default(0),
+  rewardValue: integer('reward_value').notNull().default(0),
+  num: integer('num').notNull().default(1),
+  customData: text('custom_data'),
+  createTime: timestamp('create_time', { withTimezone: true }),
 })
 
 export const mhUserExhibitionLightupRecords = pgTable('mh_user_exhibition_lightup_records', {
@@ -473,14 +511,27 @@ export const mhUserBadgePrice = pgTable('mh_user_badge_price', {
   drawPrice: integer('draw_price').notNull().default(0), // 分
 }, t => [index('mh_user_badge_price_uid_date_type_idx').on(t.uid, t.date, t.attrType)])
 
-// VIP 等级规则（勛章 Tab 图标列表）
+// VIP 等级规则（勛章 Tab / 升級有禮）
 export const mhVipRule = pgTable('mh_vip_rule', {
   vipLevelId: bigint('vip_level_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_vip_rule_vip_level_id_seq'::regclass)`),
   vipLevel: integer('vip_level').notNull().default(0),
   icon: varchar('icon', { length: 255 }).notNull().default(''),
+  consumeLower: integer('consume_lower').notNull().default(0), // 升级所需积分（分）
   diyMaxConsume: bigint('diy_max_consume', { mode: 'number' }).notNull().default(0), // DIY 可选心仪成本上限（分）；0=不限
   dayPointsExchangeNum: integer('day_points_exchange_num').notNull().default(0), // 每日积分商城可兑换次数，0不限
   status: smallint('status').default(0), // 0正常 1删除
+})
+
+// VIP 等级升级奖励；reward_type 0积分 1商品 2优惠券
+export const mhVipLevelReward = pgTable('mh_vip_level_reward', {
+  vipLevelRewardId: bigint('vip_level_reward_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_vip_level_reward_vip_level_reward_id_seq'::regclass)`),
+  vipLevel: integer('vip_level').notNull().default(0),
+  rewardType: smallint('reward_type').notNull().default(0), // 0积分 1商品 2优惠券
+  rewardValue: integer('reward_value').notNull().default(0), // 积分分 / goods_id / coupon_id
+  num: integer('num').notNull().default(1),
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
 })
 
 // VIP 积分商城商品
@@ -664,6 +715,15 @@ export const mhTaskRewardReceiveLog = pgTable('mh_task_reward_receive_log', {
   createTime: timestamp('create_time', { withTimezone: true }),
 })
 
+// 用户改昵称记录（对齐 NicknameRecordModel）
+export const mhNicknameRecord = pgTable('mh_nickname_record', {
+  nicknameRecordId: bigint('nickname_record_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_nickname_record_nickname_record_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  oldNickname: varchar('old_nickname', { length: 64 }).notNull().default(''),
+  newNickname: varchar('new_nickname', { length: 64 }).notNull().default(''),
+  createTime: timestamp('create_time', { withTimezone: true }),
+})
+
 // 大富翁用户行动次数；任务发步数写入
 export const mhMonopolyUser = pgTable('mh_monopoly_user', {
   monopolyUserId: bigint('monopoly_user_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_monopoly_user_monopoly_user_id_seq'::regclass)`),
@@ -737,6 +797,16 @@ export const mhMonopolyLottery = pgTable('mh_monopoly_lottery', {
   activityId: bigint('activity_id', { mode: 'number' }),
   lotteryNum: integer('lottery_num'),
   type: smallint('type'), // 8 无限赏
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+// 平台币储值面额（对齐 RechargeOptionsModel / mh_recharge_options）
+export const mhRechargeOptions = pgTable('mh_recharge_options', {
+  rechargeOptionsId: bigint('recharge_options_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_recharge_options_recharge_options_id_seq'::regclass)`),
+  rechargeOptions: integer('recharge_options').notNull().default(0), // 金额（分）
+  giftOptions: integer('gift_options').notNull().default(0), // 赠送金额（分）
+  status: smallint('status').notNull().default(0), // 0正常 1删除
   createTime: timestamp('create_time', { withTimezone: true }),
   updateTime: timestamp('update_time', { withTimezone: true }),
 })

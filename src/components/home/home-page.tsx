@@ -1,7 +1,7 @@
 'use client'
 
 import type { ApiResult } from '@/lib/response'
-import type { BannerItem, BoxItem, CategoryTab, DanmuItem, RollHome, SortValue } from '@/types/home'
+import type { BannerItem, BoxItem, CategoryTab, DanmuItem, RecommendItem, SortValue } from '@/types/home'
 import type { UIEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -14,7 +14,7 @@ import { Danmaku } from './danmaku'
 import { FirstClassTabs, SecondClassBar } from './category-tabs'
 import { MediaSwiper } from './media-swiper'
 import { PwaBanner } from './pwa-banner'
-import { RollBanner } from './roll-banner'
+import { HotBanner } from './hot-banner'
 import { SearchPopup } from './search-popup'
 import { TopBar } from './top-bar'
 import { WelfareFab } from './welfare-fab'
@@ -115,7 +115,7 @@ export function HomePage() {
   const [toast, setToast] = useState<string | null>(null)
   const [banners, setBanners] = useState<BannerItem[]>([])
   const [danmu, setDanmu] = useState<DanmuItem[]>([])
-  const [roll, setRoll] = useState<RollHome | null>(null)
+  const [hotList, setHotList] = useState<RecommendItem[]>([])
   const [categoryState, setCategoryState] = useState<{ pid: number, list: CategoryTab[] }>({ pid: -1, list: [] })
   const [boxes, setBoxes] = useState<BoxItem[]>([])
   const [boxLoading, setBoxLoading] = useState(false)
@@ -174,8 +174,12 @@ export function HomePage() {
       .then(data => setBanners(data?.list ?? []))
     fetchClientApi<{ list: DanmuItem[] }>('/api/client/prizeRecord/getHighLevelRecords?page=1&page_size=20')
       .then(data => setDanmu(padDanmuList(data?.list ?? [])))
-    fetchClientApi<RollHome>('/api/client/roll/getHomeRoll?top_num=20')
-      .then(data => setRoll(data))
+    // 近期热门：对齐旧 recommendListAPI({ page:1, page_size:10 })，channel 默认 31
+    const token = getStoredToken()
+    fetchClientApi<{ list: RecommendItem[] }>(
+      '/api/client/global/recommendList?page=1&page_size=10',
+      token ? { Authorization: `Bearer ${token}` } : undefined,
+    ).then(data => setHotList(data?.list ?? []))
   }, [])
 
   // 全局配置：客服二维码、在线时间、平台币单位（与旧版 configStore.initConfig 一致）
@@ -386,12 +390,23 @@ export function HomePage() {
     showToast('賞品詳情頁尚未接入')
   }
 
-  function handleRollClick() {
-    if (!roll?.roll_id) {
-      showToast('福利房尚未接入')
+  // 热门卡片 box_type → 详情路由（对齐旧 handleBoxClick activityList 分支）
+  function handleHotClick(item: RecommendItem) {
+    const hrefMap: Record<number, string> = {
+      1: `/boundless?box_id=${item.id}`,
+      2: `/limited?box_id=${item.id}`,
+      3: `/stages?box_id=${item.id}`,
+      4: `/casing?box_id=${item.id}`,
+    }
+    const href = hrefMap[item.box_type]
+    if (!href) {
+      showToast('賞品詳情頁尚未接入')
       return
     }
-    router.push(`/roll?roll_id=${roll.roll_id}`)
+    if (pid !== 0) sessionStorage.setItem(HOME_FIRST_PID_KEY, String(pid))
+    sessionStorage.setItem(DETAIL_BACK_KEY, '1')
+    sessionStorage.setItem(HOME_SCROLL_KEY, String(scrollRef.current?.scrollTop ?? 0))
+    router.push(href)
   }
 
   return (
@@ -404,18 +419,21 @@ export function HomePage() {
         onScroll={handleListScroll}
         style={scrollRestoring ? { visibility: 'hidden' } : undefined} // 恢复滚动前隐藏，消掉先顶后跳
       >
-        <div className={`hx-swiper-wrap ${roll ? 'hx-swiper-wrap--roll' : 'hx-swiper-wrap--plain'}`}>
+        <div className="hx-swiper-wrap hx-swiper-wrap--hot">
           <MediaSwiper list={banners} onClick={() => showToast('活動頁面尚未接入')} />
           <div className="hx-danmu-layer">
             <Danmaku items={danmu} />
           </div>
         </div>
 
-        {roll && <RollBanner roll={roll} unit={coinUnit} onClick={handleRollClick} />}
+        <HotBanner
+          list={hotList}
+          unit={coinUnit}
+          onMore={jumpToList}
+          onItemClick={handleHotClick}
+        />
 
         <div className="hx-stickyline" ref={stickyRef}>
-          {!roll && <div className="hx-stickyline-bg" />}
-
           <div className="hx-first-section">
             <FirstClassTabs tabs={displayFirstTabs} active={firstIndex} onChange={handleFirstChange} />
           </div>

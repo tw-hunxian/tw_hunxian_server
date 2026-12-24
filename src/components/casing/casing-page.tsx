@@ -9,6 +9,7 @@ import { KingRecordCard, type KingRecordCardData } from '@/components/king/recor
 import recordTabsStyles from '@/components/king/record-tabs.module.css'
 import { CustomLevel } from '@/components/level/custom-level'
 import { LimitedPreviewModal, type PayOrderDetail } from '@/components/pay/preview-modal'
+import { RechargeModal } from '@/components/pay/recharge-modal'
 import { OpenAnimation } from '@/components/play/open-animation'
 import { WelfareTask } from '@/components/welfare/welfare-task'
 import { getLevelConfig } from '@/config/level'
@@ -142,6 +143,7 @@ function CasingPageInner() {
   const [recordLoading, setRecordLoading] = useState(false)
   const [recordLoadingMore, setRecordLoadingMore] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [rechargeOpen, setRechargeOpen] = useState(false)
   const [previewParams, setPreviewParams] = useState<{ casing_id: number, num: number } | null>(null)
   const [animOpen, setAnimOpen] = useState(false)
   const [skipAnim, setSkipAnim] = useState(false)
@@ -792,6 +794,7 @@ function CasingPageInner() {
         unit={unit}
         onClose={() => setPreviewOpen(false)}
         onNeedLogin={() => setLoginOpen(true)}
+        onNeedRecharge={() => setRechargeOpen(true)}
         onToast={showToast}
         onFail={() => {
           setAnimOpen(false)
@@ -803,6 +806,17 @@ function CasingPageInner() {
           setAnimOpen(true)
           void refreshAfterPay()
         }}
+      />
+
+      <RechargeModal
+        open={rechargeOpen}
+        unit={unit}
+        onClose={() => setRechargeOpen(false)}
+        onNeedLogin={() => {
+          setRechargeOpen(false)
+          setLoginOpen(true)
+        }}
+        onToast={showToast}
       />
 
       <OpenAnimation

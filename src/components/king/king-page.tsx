@@ -10,6 +10,7 @@ import { KingRecordCard, type KingRecordCardData } from '@/components/king/recor
 import recordTabsStyles from '@/components/king/record-tabs.module.css'
 import { CustomLevel } from '@/components/level/custom-level'
 import { LimitedPreviewModal, type PayOrderDetail } from '@/components/pay/preview-modal'
+import { RechargeModal } from '@/components/pay/recharge-modal'
 import { OpenAnimation } from '@/components/play/open-animation'
 import { WelfareTask } from '@/components/welfare/welfare-task'
 import { getLevelConfig } from '@/config/level'
@@ -145,6 +146,7 @@ function KingPageInner() {
   const [recordLoading, setRecordLoading] = useState(false) // 首屏/切等级，对齐 listLoading
   const [recordLoadingMore, setRecordLoadingMore] = useState(false) // 加载更多，对齐 listLoadingMore
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [rechargeOpen, setRechargeOpen] = useState(false)
   const [previewParams, setPreviewParams] = useState<{ king_id: number, num: number } | null>(null)
   const [animOpen, setAnimOpen] = useState(false)
   const [skipAnim, setSkipAnim] = useState(false)
@@ -854,6 +856,7 @@ function KingPageInner() {
         unit={unit}
         onClose={() => setPreviewOpen(false)}
         onNeedLogin={() => setLoginOpen(true)}
+        onNeedRecharge={() => setRechargeOpen(true)}
         onToast={showToast}
         onFail={() => {
           setAnimOpen(false)
@@ -865,6 +868,17 @@ function KingPageInner() {
           setAnimOpen(true)
           void refreshAfterPay()
         }}
+      />
+
+      <RechargeModal
+        open={rechargeOpen}
+        unit={unit}
+        onClose={() => setRechargeOpen(false)}
+        onNeedLogin={() => {
+          setRechargeOpen(false)
+          setLoginOpen(true)
+        }}
+        onToast={showToast}
       />
 
       <OpenAnimation

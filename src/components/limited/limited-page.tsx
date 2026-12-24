@@ -9,6 +9,7 @@ import { ChangeBoxModal, type LimitedBoxListItem } from '@/components/limited/ch
 import { LimitedPrizeCard, type LimitedPrizeCardData } from '@/components/limited/prize-card'
 import { LimitedRecordCard, type LimitedRecordCardData } from '@/components/limited/record-card'
 import { LimitedPreviewModal, type PayOrderDetail } from '@/components/pay/preview-modal'
+import { RechargeModal } from '@/components/pay/recharge-modal'
 import { OpenAnimation } from '@/components/play/open-animation'
 import { WelfareTask } from '@/components/welfare/welfare-task'
 import type { ApiResult } from '@/lib/response'
@@ -167,6 +168,7 @@ function LimitedPageInner() {
   const [changeCar, setChangeCar] = useState(false)
   const [loginOpen, setLoginOpen] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [rechargeOpen, setRechargeOpen] = useState(false)
   const [previewParams, setPreviewParams] = useState<{ limited_box_id: number, num: number, is_all: number } | null>(null)
   const [animOpen, setAnimOpen] = useState(false)
   const [skipAnim, setSkipAnim] = useState(false)
@@ -785,6 +787,7 @@ function LimitedPageInner() {
         unit={unit}
         onClose={() => setPreviewOpen(false)}
         onNeedLogin={() => setLoginOpen(true)}
+        onNeedRecharge={() => setRechargeOpen(true)}
         onToast={showToast}
         onFail={() => {
           setAnimOpen(false)
@@ -796,6 +799,17 @@ function LimitedPageInner() {
           setAnimOpen(true)
           void refreshAfterPay()
         }}
+      />
+
+      <RechargeModal
+        open={rechargeOpen}
+        unit={unit}
+        onClose={() => setRechargeOpen(false)}
+        onNeedLogin={() => {
+          setRechargeOpen(false)
+          setLoginOpen(true)
+        }}
+        onToast={showToast}
       />
 
       <OpenAnimation

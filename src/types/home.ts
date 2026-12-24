@@ -68,16 +68,17 @@ export interface DanmuItem {
   level_key: string
 }
 
-/** Roll 房首页展示 */
-export interface RollHome {
-  roll_id: number
-  title: string
-  avatar: string
-  // 房间封面与房主昵称：老版头像/标题在缺省时分别回退到这两个字段
-  cover_pic?: string
-  nickname?: string
-  is_official: 0 | 1
-  top_list: { cover_pic: string; recovery_price: number }[]
+/** 首页近期热门推荐（recommendList） */
+export interface RecommendItem {
+  id: number
+  box_type: number // 1无限 2一番 3闯关 4盒中盒
+  name: string
+  cover_pic: string
+  price: number
+  new_user: number
+  weigh?: number
+  discounts_rate: number
+  real_price: number
 }
 
 /** 排序值：default 默认 / desc 价格从高到低 / asc 价格从低到高 */

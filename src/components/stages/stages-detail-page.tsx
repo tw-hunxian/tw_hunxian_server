@@ -7,6 +7,7 @@ import { getStoredToken, LoginModal } from '@/components/auth/login-modal'
 import { KingRecordCard, type KingRecordCardData } from '@/components/king/record-card'
 import { CustomLevel } from '@/components/level/custom-level'
 import { LimitedPreviewModal, type PayOrderDetail } from '@/components/pay/preview-modal'
+import { RechargeModal } from '@/components/pay/recharge-modal'
 import { OpenAnimation } from '@/components/play/open-animation'
 import { StagesPrizeCard, type StagesPrizeCardData } from '@/components/stages/prize-card'
 import { WelfareTask } from '@/components/welfare/welfare-task'
@@ -150,6 +151,7 @@ function StagesDetailInner() {
 
   const [groupList, setGroupList] = useState<PrizeGroupItem[]>([])
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [rechargeOpen, setRechargeOpen] = useState(false)
   const [previewParams, setPreviewParams] = useState<{ stages_barrier_id: number, num: number } | null>(null)
   const [animOpen, setAnimOpen] = useState(false)
   const [skipAnim, setSkipAnim] = useState(false)
@@ -726,6 +728,7 @@ function StagesDetailInner() {
           setPreviewOpen(false)
           setLoginOpen(true)
         }}
+        onNeedRecharge={() => setRechargeOpen(true)}
         onToast={showToast}
         onSuccess={(detailRes, meta) => {
           setPrizeResult(detailRes)
@@ -733,6 +736,17 @@ function StagesDetailInner() {
           setAnimOpen(true)
           void refreshAfterPay()
         }}
+      />
+
+      <RechargeModal
+        open={rechargeOpen}
+        unit={unit}
+        onClose={() => setRechargeOpen(false)}
+        onNeedLogin={() => {
+          setRechargeOpen(false)
+          setLoginOpen(true)
+        }}
+        onToast={showToast}
       />
 
       <OpenAnimation

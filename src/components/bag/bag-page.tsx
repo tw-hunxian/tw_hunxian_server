@@ -1,11 +1,14 @@
 'use client'
 
 import type { ApiResult } from '@/lib/response'
+import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ClientUserInfo } from '@/components/auth/login-modal'
 import { fetchUserInfo, getStoredToken, LoginModal } from '@/components/auth/login-modal'
 import { BagCard, type BagCardItem } from '@/components/bag/bag-card'
 import { BagFilter } from '@/components/bag/bag-filter'
+import { saveBagGoodsData } from '@/components/bag/bag-goods-storage'
+import { BagOpenModal, type BagOpenTarget } from '@/components/bag/bag-open-modal'
 import { BottomTabbar } from '@/components/home/bottom-tabbar'
 
 const TABS = [
@@ -54,6 +57,7 @@ function isBagModuleEnabled(
 }
 
 export function BagPage() {
+  const router = useRouter()
   const [tabIndex, setTabIndex] = useState(0)
   const [list, setList] = useState<BagCardItem[]>([])
   const [loading, setLoading] = useState(false)
@@ -67,6 +71,7 @@ export function BagPage() {
   const [filterOpen, setFilterOpen] = useState(false)
   const [startTime, setStartTime] = useState<number | null>(null)
   const [endTime, setEndTime] = useState<number | null>(null)
+  const [openTarget, setOpenTarget] = useState<BagOpenTarget | null>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const abortRef = useRef<AbortController | null>(null)
 
@@ -240,10 +245,28 @@ export function BagPage() {
   }
 
   function handleCardClick(item: BagCardItem) {
-    // 宝箱 Tab：开箱弹层尚未迁移，仅 toast
+    // 宝箱 Tab：未拆箱(5) / 盲盒(7) 打开开箱弹层
     if (tabIndex === 2 && (item.action_status === 5 || item.action_status === 7)) {
-      showToast('開箱功能尚未接入')
+      setOpenTarget({
+        action_status: Number(item.action_status),
+        goods_id: item.goods_id,
+        casing_box_id: item.casing_box_id,
+        num: item.num,
+        name: item.name,
+      })
     }
+  }
+
+  function buildSelectedGoodsPayload() {
+    return selectedList.map(item => ({
+      goods_id: item.goods_id,
+      name: item.name,
+      cover_pic: item.cover_pic,
+      recovery_price: item.recovery_price,
+      change_num: item.change_num ?? item.num,
+      num: item.num,
+      is_presale: item.is_presale,
+    }))
   }
 
   function handleMove(action: number) {
@@ -251,7 +274,42 @@ export function BagPage() {
       showToast('請選擇賞品')
       return
     }
-    showToast(action === 1 ? '移入保險箱功能尚未接入' : '移出保險箱功能尚未接入')
+    requireLogin(() => {
+      void (async () => {
+        const token = getStoredToken()
+        if (!token) return
+        try {
+          const goods_data = JSON.stringify(selectedList.map(item => ({
+            goods_id: item.goods_id,
+            num: item.change_num ?? item.num,
+          })))
+          const res = await fetch('/api/client/prizeBag/lock', {
+            method: 'POST',
+            cache: 'no-store',
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ action, goods_data }),
+          })
+          if (res.status === 401) {
+            setLogined(false)
+            setLoginOpen(true)
+            return
+          }
+          const body = (await res.json()) as ApiResult<null>
+          if (body.code !== 0) {
+            showToast(body.msg || (action === 1 ? '移入失敗' : '移出失敗'))
+            return
+          }
+          showToast(action === 1 ? '已移入保險箱' : '已移出保險箱')
+          void loadList()
+        }
+        catch {
+          showToast('系統繁忙,請稍後重試')
+        }
+      })()
+    })
   }
 
   function handleDecompose() {
@@ -259,7 +317,10 @@ export function BagPage() {
       showToast('請選擇賞品')
       return
     }
-    showToast('分解功能尚未接入')
+    requireLogin(() => {
+      saveBagGoodsData(buildSelectedGoodsPayload())
+      router.push('/bag/decompose')
+    })
   }
 
   function handleGive() {
@@ -279,7 +340,10 @@ export function BagPage() {
       showToast('預售賞品暫不支持發貨')
       return
     }
-    showToast('發貨功能尚未接入')
+    requireLogin(() => {
+      saveBagGoodsData(buildSelectedGoodsPayload())
+      router.push('/bag/express')
+    })
   }
 
   function handleMarketFab() {
@@ -487,6 +551,14 @@ export function BagPage() {
           setUserInfo(user)
           void loadList()
         }}
+      />
+
+      <BagOpenModal
+        open={!!openTarget}
+        target={openTarget}
+        onClose={() => setOpenTarget(null)}
+        onOpened={() => { void loadList() }}
+        onToast={showToast}
       />
 
       {toast && <div className="hx-toast">{toast}</div>}

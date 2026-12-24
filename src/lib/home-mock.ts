@@ -6,7 +6,7 @@ import type {
   CategoryTab,
   DanmuItem,
   FirstClassTab,
-  RollHome,
+  RecommendItem,
 } from '@/types/home'
 
 /** 平台货币单位（对应 tw_user_frontend 的 PLATFORM_COIN，mock 值） */
@@ -30,18 +30,11 @@ export const danmuList: DanmuItem[] = [
   { nickname: 'Mochi', avatar: '/static/images/user-default-avatar.png', goods_image: '/static/images/wish.png', level_key: 'C' },
 ]
 
-export const rollHome: RollHome = {
-  roll_id: 1,
-  title: '官方房間',
-  avatar: '/static/images/user-default-avatar.png',
-  is_official: 1,
-  top_list: [
-    { cover_pic: '/static/images/home-tab-limited.png', recovery_price: 520 },
-    { cover_pic: '/static/images/home-tab-mw.png', recovery_price: 288 },
-    { cover_pic: '/static/images/home-tab-boundless.png', recovery_price: 199 },
-    { cover_pic: '/static/images/home-tab-stages.png', recovery_price: 99 },
-  ],
-}
+export const hotList: RecommendItem[] = [
+  { id: 1, box_type: 2, name: '一番賞示例', cover_pic: '/static/images/home-tab-limited.png', price: 99, new_user: 0, discounts_rate: 0, real_price: 99 },
+  { id: 2, box_type: 1, name: '無限賞示例', cover_pic: '/static/images/home-tab-boundless.png', price: 199, new_user: 0, discounts_rate: 0, real_price: 199 },
+  { id: 3, box_type: 3, name: '闖關賞示例', cover_pic: '/static/images/home-tab-stages.png', price: 88, new_user: 0, discounts_rate: 0, real_price: 88 },
+]
 
 /** 一级玩法，顺序与 tw_user_frontend/src/pages/switch-tab/home/home.vue 一致 */
 export const firstClassTabs: FirstClassTab[] = [

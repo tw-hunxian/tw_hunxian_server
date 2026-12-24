@@ -47,7 +47,7 @@ export type PayOrderDetail = {
   wish_list?: Array<{ wish_digit: number, icon: string }> // TOUCH：许愿道具列表
 }
 
-export type PreviewPlayMode = 'LIMITED' | 'KING' | 'BOUNDLESS' | 'STAGES' | 'CASING' | 'TOUCH' | 'DIY' | 'MALL_POINTS'
+export type PreviewPlayMode = 'LIMITED' | 'KING' | 'BOUNDLESS' | 'STAGES' | 'CASING' | 'TOUCH' | 'DIY' | 'MALL_POINTS' | 'FREIGHT'
 
 type LimitedPreviewParams = {
   limited_box_id: number
@@ -94,7 +94,12 @@ type MallPointsPreviewParams = {
   num: number
 }
 
-type PreviewParams = LimitedPreviewParams | KingPreviewParams | BoundlessPreviewParams | CasingPreviewParams | TouchPreviewParams | DiyPreviewParams | StagesPreviewParams | MallPointsPreviewParams
+type FreightPreviewParams = {
+  address_id: number
+  goods_data: string // JSON [{goods_id,num}]
+}
+
+type PreviewParams = LimitedPreviewParams | KingPreviewParams | BoundlessPreviewParams | CasingPreviewParams | TouchPreviewParams | DiyPreviewParams | StagesPreviewParams | MallPointsPreviewParams | FreightPreviewParams
 
 type UsableCouponItem = {
   user_coupon_id: number
@@ -189,6 +194,10 @@ function CheckRow({
 }
 
 // LIMITED / KING / BOUNDLESS / CASING / STAGES：平台币；STAGES 关卡>1 用通关票（无券无支付方式）
+function isInsufficientBalanceMsg(msg: string) {
+  return msg.includes('平台幣不足') || msg.includes('餘額不足')
+}
+
 export function LimitedPreviewModal({
   open,
   params,
@@ -197,6 +206,7 @@ export function LimitedPreviewModal({
   unit = '水晶',
   onClose,
   onNeedLogin,
+  onNeedRecharge,
   onSuccess,
   onFail,
   onToast,
@@ -208,6 +218,7 @@ export function LimitedPreviewModal({
   unit?: string
   onClose: () => void
   onNeedLogin: () => void
+  onNeedRecharge?: () => void // 平台币不足时引导储值（对齐旧 askRecharge）
   onSuccess: (detail: PayOrderDetail, meta: { skipAnimation: boolean }) => void
   onFail?: (msg: string) => void
   onToast: (msg: string) => void
@@ -222,13 +233,16 @@ export function LimitedPreviewModal({
   const [selectedCouponName, setSelectedCouponName] = useState('')
   const [couponList, setCouponList] = useState<UsableCouponItem[]>([])
   const [couponPickerOpen, setCouponPickerOpen] = useState(false)
+  const [rechargeConfirmOpen, setRechargeConfirmOpen] = useState(false)
   const seqRef = useRef(0)
   const couponSeqRef = useRef(0)
   const previewReadyRef = useRef(false)
   // 父组件常传内联箭头，不能进 effect deps，否则轮播重渲染会反复打 preview
   const onCloseRef = useRef(onClose)
   const onNeedLoginRef = useRef(onNeedLogin)
+  const onNeedRechargeRef = useRef(onNeedRecharge)
   const onToastRef = useRef(onToast)
+  const onSuccessRef = useRef(onSuccess)
   const isStagesOther = mode === 'STAGES' && barrierNum > 1
   const isMonopolyFree = mode === 'BOUNDLESS'
     && !!params
@@ -250,14 +264,19 @@ export function LimitedPreviewModal({
                 ? '/api/client/stages'
                 : mode === 'MALL_POINTS'
                   ? '/api/client/mallPoints'
-                  : '/api/client/limited'
+                  : mode === 'FREIGHT'
+                    ? '/api/client/prizeBag'
+                    : '/api/client/limited'
 
   useEffect(() => { onCloseRef.current = onClose }, [onClose])
   useEffect(() => { onNeedLoginRef.current = onNeedLogin }, [onNeedLogin])
+  useEffect(() => { onNeedRechargeRef.current = onNeedRecharge }, [onNeedRecharge])
   useEffect(() => { onToastRef.current = onToast }, [onToast])
+  useEffect(() => { onSuccessRef.current = onSuccess }, [onSuccess])
 
   useEffect(() => {
     if (!open) {
+      setRechargeConfirmOpen(false)
       previewReadyRef.current = false
       return
     }
@@ -323,6 +342,78 @@ export function LimitedPreviewModal({
       return
     }
 
+    // FREIGHT：expressPreview；0 运费静默 submit，有运费拒现金
+    if (mode === 'FREIGHT' && 'goods_data' in params) {
+      void authJson<{
+        freight_price: number
+        name?: string
+        cover_pic?: string
+        total_price?: number
+        price?: number
+        num?: number
+        discounts_rate?: number
+        free_lottery_num?: number
+        user_integral?: number
+        user_box_coin?: number
+      }>(`${apiBase}/expressPreview`, {
+        method: 'POST',
+        body: JSON.stringify({ goods_data: params.goods_data }),
+      }).then(async (res) => {
+        if (seq !== seqRef.current) return
+        if (res.unauthorized) {
+          if (!silent) setLoading(false)
+          onNeedLoginRef.current()
+          onCloseRef.current()
+          return
+        }
+        if (!res.ok || !res.data) {
+          if (!silent) setLoading(false)
+          onToastRef.current(res.msg || '預覽失敗')
+          onCloseRef.current()
+          return
+        }
+        const freight = Number(res.data.freight_price ?? res.data.total_price ?? 0)
+        if (freight > 0) {
+          if (!silent) setLoading(false)
+          onToastRef.current('現金支付尚未接入')
+          onCloseRef.current()
+          return
+        }
+        // 0 运费：直接下单，不展示弹层内容
+        const submit = await authJson<{ order_id: number, shipping_order_id: number, is_pay: number }>(`${apiBase}/express`, {
+          method: 'POST',
+          body: JSON.stringify({
+            address_id: params.address_id,
+            goods_data: params.goods_data,
+            is_integral: 1,
+          }),
+        })
+        if (seq !== seqRef.current) return
+        if (!silent) setLoading(false)
+        if (submit.unauthorized) {
+          onNeedLoginRef.current()
+          onCloseRef.current()
+          return
+        }
+        if (!submit.ok || !submit.data || submit.data.is_pay !== 1) {
+          onToastRef.current(submit.msg || '發貨失敗')
+          onCloseRef.current()
+          return
+        }
+        onSuccessRef.current(
+          { list: [], first: {}, order_id: submit.data.order_id || submit.data.shipping_order_id },
+          { skipAnimation: true },
+        )
+        onCloseRef.current()
+      }).catch(() => {
+        if (seq !== seqRef.current) return
+        if (!silent) setLoading(false)
+        onToastRef.current('系統繁忙,請稍後重試')
+        onCloseRef.current()
+      })
+      return
+    }
+
     const previewPath = mode === 'STAGES' ? `${apiBase}/previewFirst` : `${apiBase}/preview`
     const body = {
       ...params,
@@ -376,7 +467,7 @@ export function LimitedPreviewModal({
     if (playId < 1) return
     // FROM_BOUNDLESS=1 / FROM_CASING=6 / FROM_KING=8 / FROM_BARRIER=5 / FROM_TOUCH=9
     const sourceId = mode === 'BOUNDLESS' ? 1 : mode === 'CASING' ? 6 : mode === 'TOUCH' ? 9 : mode === 'STAGES' ? 5 : 8
-    const num = params.num
+    const num = 'num' in params ? Number(params.num) : 1
     const seq = ++couponSeqRef.current
     void authJson<{ list: UsableCouponItem[] }>(
       `/api/client/user/usableCoupons?source_id=${sourceId}&id=${playId}&num=${num}&page=1&page_size=50`,
@@ -458,8 +549,14 @@ export function LimitedPreviewModal({
         return
       }
       if (!submit.ok || !submit.data) {
-        onFail?.(submit.msg || '支付失敗')
-        onToast(submit.msg || '支付失敗')
+        const failMsg = submit.msg || '支付失敗'
+        onFail?.(failMsg)
+        // 对齐旧 confirmRechargeOnInsufficient：平台币不足时询问是否前往储值
+        if (onNeedRechargeRef.current && isInsufficientBalanceMsg(failMsg)) {
+          setRechargeConfirmOpen(true)
+          return
+        }
+        onToast(failMsg)
         return
       }
       if (submit.data.is_pay !== 1) {
@@ -838,7 +935,7 @@ export function LimitedPreviewModal({
             </CheckRow>
           </div>
 
-          {mode !== 'DIY' && mode !== 'MALL_POINTS' && (
+          {mode !== 'DIY' && mode !== 'MALL_POINTS' && mode !== 'FREIGHT' && (
             <div style={{ paddingBottom: 10 }}>
               <CheckRow checked={skipAnimation} onToggle={toggleSkip}>
                 跳過抽賞動畫
@@ -973,6 +1070,75 @@ export function LimitedPreviewModal({
                   }}
                 >
                   確定
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {rechargeConfirmOpen && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 4,
+              background: 'rgba(0,0,0,0.45)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: r(40),
+            }}
+            onClick={() => setRechargeConfirmOpen(false)}
+          >
+            <div
+              style={{
+                width: '100%',
+                maxWidth: 320,
+                borderRadius: 12,
+                background: '#fff',
+                padding: r(40),
+              }}
+              onClick={e => e.stopPropagation()}
+            >
+              <div style={{ textAlign: 'center', fontWeight: 700, fontSize: r(32), color: '#000' }}>
+                {`${unit}不足`}
+              </div>
+              <div style={{ marginTop: r(24), textAlign: 'center', fontSize: r(26), color: '#666', lineHeight: 1.5 }}>
+                {`當前${unit}餘額不足，是否立即前往儲值？`}
+              </div>
+              <div style={{ display: 'flex', gap: r(20), marginTop: r(40) }}>
+                <button
+                  type="button"
+                  onClick={() => setRechargeConfirmOpen(false)}
+                  style={{
+                    flex: 1,
+                    height: 40,
+                    borderRadius: 999,
+                    border: '1px solid #ddd',
+                    background: '#fff',
+                    cursor: 'pointer',
+                  }}
+                >
+                  再想想
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRechargeConfirmOpen(false)
+                    onCloseRef.current()
+                    onNeedRechargeRef.current?.()
+                  }}
+                  style={{
+                    flex: 1,
+                    height: 40,
+                    borderRadius: 999,
+                    border: 'none',
+                    background: '#FFEA4B',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  立即儲值
                 </button>
               </div>
             </div>
