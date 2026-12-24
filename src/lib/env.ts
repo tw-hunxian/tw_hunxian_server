@@ -45,3 +45,19 @@ export function getOssConfig() {
     directory: process.env.OSS_DIRECTORY?.trim() || '',
   }
 }
+
+/** 后台登录口令，对齐旧 PLATFORM_KEY */
+export function getPlatformKey(): string {
+  return requireEnv('PLATFORM_KEY')
+}
+
+/** 白名单豁免手机号（可选） */
+export function getWhiteAdminPhone(): string {
+  return process.env.WHITE_ADMIN_PHONE?.trim() || ''
+}
+
+/** 大富翁格子数（登录回包字段，可选） */
+export function getMonopolyGridNum(): number {
+  const n = Number(process.env.MONOPOLY_GRID_NUM || 0)
+  return Number.isFinite(n) ? n : 0
+}

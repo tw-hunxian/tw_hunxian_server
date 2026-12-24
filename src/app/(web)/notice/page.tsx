@@ -6,8 +6,8 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { getStoredToken } from '@/components/auth/login-modal'
 
-// 与旧版 notice/index.vue 的 useScrollList 分页大小一致
-const PAGE_SIZE = 20
+// 与旧版 notice/index.vue 的 useScrollList 分页大小一致（pageSize: 50）
+const PAGE_SIZE = 50
 
 interface MessageItem {
   message_id: number

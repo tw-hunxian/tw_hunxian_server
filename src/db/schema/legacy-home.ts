@@ -53,6 +53,7 @@ export const mhUser = pgTable('mh_user', {
   inviteCode: varchar('invite_code', { length: 16 }).notNull().default(''), // 邀请码，唯一
   pid: bigint('pid', { mode: 'number' }).notNull().default(0), // 邀请人 uid，0 表示无
   phone: varchar('phone', { length: 32 }).notNull().default(''),
+  email: varchar('email', { length: 128 }).notNull().default(''), // 绑定邮箱
   areaCode: varchar('area_code', { length: 8 }).notNull().default(''), // 886 台湾 / 852 香港
   nickname: varchar('nickname', { length: 64 }).notNull().default(''),
   avatar: varchar('avatar', { length: 255 }).notNull().default(''),
@@ -70,6 +71,7 @@ export const mhUser = pgTable('mh_user', {
   firstExpenditureTime: timestamp('first_expenditure_time', { withTimezone: true }), // 首次消费时间，用于判断新用户
   status: smallint('status').notNull().default(0), // 0正常 1禁用，与旧库 UserModel::STATUS_NORMAL 一致
   createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
 }, t => [
   index('mh_user_phone_idx').on(t.phone),
   uniqueIndex('mh_user_code_uidx').on(t.code),

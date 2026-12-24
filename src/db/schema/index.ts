@@ -2,3 +2,5 @@
 export * from './legacy-home'
 export * from './legacy-home-extra'
 export * from './legacy-bag'
+export * from './legacy-admin-home'
+export * from './legacy-admin-auth'

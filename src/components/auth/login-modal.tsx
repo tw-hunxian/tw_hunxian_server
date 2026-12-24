@@ -59,6 +59,7 @@ export interface ClientUserInfo {
   uid: number
   code: string
   phone: string
+  email?: string // 绑定邮箱；通用设置「綁定郵箱」预填
   nickname: string
   avatar: string
   area_code: string
@@ -86,7 +87,8 @@ function storeToken(token: string) {
   window.localStorage.setItem(TOKEN_STORAGE_KEY, token)
 }
 
-function clearStoredToken() {
+// 仅清本地 token（对齐旧版 clearUserInfo，不调 loginOut）
+export function clearStoredToken() {
   window.localStorage.removeItem(TOKEN_STORAGE_KEY)
 }
 

@@ -8,6 +8,7 @@ import type { ClientUserInfo } from '@/components/auth/login-modal'
 import { fetchUserInfo, getStoredToken, LoginModal } from '@/components/auth/login-modal'
 import { RechargeModal } from '@/components/pay/recharge-modal'
 import { COIN_UNIT } from '@/lib/home-mock'
+import type { ApiResult } from '@/lib/response'
 
 // 平台积分名称（对应 configStore.platformConfig.POINTS），接入配置接口后替换
 const POINTS_NAME = '積分'
@@ -59,12 +60,21 @@ export function MyPage() {
   const [loginOpen, setLoginOpen] = useState(false)
   const [rechargeOpen, setRechargeOpen] = useState(false)
   const [userInfo, setUserInfo] = useState<ClientUserInfo | null>(null)
+  const [unreadCount, setUnreadCount] = useState(0) // 对齐 settingStore.unreadMsgCount
 
   // 页面加载时用本地 token 恢复登录态（对应旧版 userStore.updateUserInfo）
   useEffect(() => {
     const token = getStoredToken()
     if (!token) return
     fetchUserInfo(token).then(setUserInfo).catch(() => setUserInfo(null))
+    // 未读数：对齐旧版我的页铃铛角标；未登录接口返回 0
+    fetch('/api/client/global/unreadMsgCount', {
+      cache: 'no-store',
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then(res => res.json() as Promise<ApiResult<{ unread_count: number }>>)
+      .then(body => setUnreadCount(body.code === 0 ? (body.data?.unread_count ?? 0) : 0))
+      .catch(() => setUnreadCount(0))
   }, [])
 
   const user = userInfo ? { ...userInfo, avatar: userInfo.avatar || '/static/images/user-default-avatar.png' } : null
@@ -156,10 +166,18 @@ export function MyPage() {
         backgroundRepeat: 'no-repeat',
       }}
     >
-      {/* 顶部：消息 + 设置 */}
+      {/* 顶部：消息 + 设置；对齐旧 my.vue com-navbar #right */}
       <header className="flex shrink-0 items-center justify-end px-[15px]" style={{ height: 60, gap: r(40) }}>
-        <img src="/static/images/my-notic.png" alt="消息" style={{ width: r(38), height: r(38) }} />
-        <img src="/static/images/my-option.png" alt="設置" style={{ width: r(38), height: r(38) }} />
+        <div className="hx-bell" onClick={() => router.push('/notice')} role="button" tabIndex={0}>
+          <img src="/static/images/my-notic.png" alt="消息" />
+          {unreadCount > 0 && <span className="hx-badge">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+        </div>
+        <img
+          src="/static/images/my-option.png"
+          alt="設置"
+          style={{ width: r(38), height: r(38), cursor: 'pointer' }}
+          onClick={() => router.push('/options')}
+        />
       </header>
 
       <div className="hx-scroll">

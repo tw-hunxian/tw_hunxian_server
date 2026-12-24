@@ -41,7 +41,7 @@ export async function GET(request: Request) {
       uid: user.uid,
       code: user.code,
       phone: user.phone,
-      email: '', // 邮箱登录未迁移，固定为空
+      email: user.email || '',
       nickname: user.nickname,
       avatar: getFullPath(user.avatar, domain),
       integral: fenToYuan(user.integral), // 余额库内单位为分，返回元
