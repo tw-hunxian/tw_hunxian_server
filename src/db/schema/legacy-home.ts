@@ -92,14 +92,33 @@ export const mhBlacklist = pgTable('mh_blacklist', {
 
 export const mhGoods = pgTable('mh_goods', {
   goodsId: bigint('goods_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_goods_id_seq'::regclass)`),
+  goodsCategoryId: bigint('goods_category_id', { mode: 'number' }).notNull().default(0), // 商品分类
   name: varchar('name', { length: 128 }).notNull().default(''),
-  coverPic: varchar('cover_pic', { length: 255 }).notNull().default(''),
+  coverPic: varchar('cover_pic', { length: 512 }).notNull().default(''), // Blob 完整 URL 可能较长
+  bigPic: varchar('big_pic', { length: 512 }).notNull().default(''), // 详情大图
+  detail: text('detail').notNull().default(''), // 商品详情
   price: bigint('price', { mode: 'number' }).notNull().default(0), // 分
   costPrice: bigint('cost_price', { mode: 'number' }).notNull().default(0), // 分
   recoveryPrice: bigint('recovery_price', { mode: 'number' }).notNull().default(0), // 分
+  goodsType: smallint('goods_type').notNull().default(1), // 0基础 4盒子等
+  brand: varchar('brand', { length: 64 }).notNull().default(''),
+  size: varchar('size', { length: 64 }).notNull().default(''),
+  material: varchar('material', { length: 64 }).notNull().default(''),
   isPresale: smallint('is_presale').notNull().default(0), // 0否 1是
-  goodsType: smallint('goods_type').notNull().default(1), // 1普通 4宝箱等
-  status: smallint('status').notNull().default(0),
+  isUsed: smallint('is_used').notNull().default(0), // 0未使用 1已使用
+  playType: varchar('play_type', { length: 128 }).notNull().default(''), // 逗号分隔玩法键，对齐 GoodsModel::PALY_TYPE
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+export const mhGoodsCategory = pgTable('mh_goods_category', {
+  goodsCategoryId: bigint('goods_category_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_goods_category_id_seq'::regclass)`),
+  name: varchar('name', { length: 64 }).notNull().default(''),
+  weigh: integer('weigh').notNull().default(0),
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
 })
 
 export const mhRoll = pgTable('mh_roll', {
@@ -209,11 +228,16 @@ export const mhLimited = pgTable('mh_limited', {
   channel: smallint('channel').notNull().default(63), // 可见平台位掩码，63 全部，与旧库 channel & ? > 0 一致
   num: integer('num').notNull().default(0), // 总箱数
   limitNum: integer('limit_num').notNull().default(0), // 限购，0不限
+  totalCost: numeric('total_cost', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0), // 元，后台盈亏口径
+  profit: numeric('profit', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0), // 元
+  profitRate: numeric('profit_rate', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0),
+  sales: integer('sales').notNull().default(0),
   recommend: smallint('recommend').notNull().default(0), // 1推荐到首页热门
   weigh: integer('weigh').notNull().default(0),
   isRelease: smallint('is_release').notNull().default(1),
   status: smallint('status').notNull().default(0),
   createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }), // API 列表隐藏，与旧 LimitedModel::$hidden 一致
 }, t => [index('mh_limited_list_idx').on(t.isRelease, t.status, t.categoryId, t.weigh)])
 
 // 现库 mh_limited_box 无 status 列（旧 PHP 也不用 status 软删，删除为物理删除），已移除
@@ -227,6 +251,7 @@ export const mhLimitedBox = pgTable('mh_limited_box', {
   lastData: text('last_data'), // JSON 末抽赏
   globalData: text('global_data'), // JSON 全局赏
   pressureData: text('pressure_data'), // JSON 压箱赏
+  createTime: timestamp('create_time', { withTimezone: true }),
   updateTime: timestamp('update_time', { withTimezone: true }),
 }, t => [index('mh_limited_box_lid_idx').on(t.limitedId, t.isFinish)])
 

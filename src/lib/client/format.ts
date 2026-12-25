@@ -22,9 +22,12 @@ export async function getSourceDomainName(): Promise<string> {
   return value
 }
 
-export function fenToYuan(fen: number | null | undefined): number {
-  const num = Number(fen ?? 0)
-  return Number((num / 100).toFixed(2))
+// 对齐 PHP fenToYuan($price, $scale = null)：intval 后 bcdiv；默认 scale=2 保持 C 端展示小数；传 null/0 对齐 PHP 默认整数元
+export function fenToYuan(fen: number | null | undefined, scale: number | null = 2): number {
+  const num = Math.trunc(Number(fen ?? 0))
+  if (num <= 0) return 0
+  if (scale === null || scale === 0) return Math.trunc(num / 100)
+  return Number((num / 100).toFixed(scale))
 }
 
 // 对应 PHP yuanToFen：元→分；≤0 返回 0（bcmul scale 2 后当数字用）
@@ -39,6 +42,13 @@ export function intToPercentage(probability: number | null | undefined): number 
   const num = Number(probability ?? 0)
   if (!(num > 0)) return 0
   return Number((num / 1000).toFixed(3))
+}
+
+// 对应 PHP percentageToInt：百分比 ×1000，对齐 bcmul 默认 scale 0 截断
+export function percentageToInt(probability: number | string | null | undefined): number {
+  const num = Number(probability ?? 0)
+  if (!(num > 0)) return 0
+  return Math.trunc(Number((num * 1000).toFixed(10)))
 }
 
 

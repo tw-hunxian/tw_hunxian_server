@@ -46,6 +46,11 @@ export function getOssConfig() {
   }
 }
 
+/** Vercel Blob 读写 token；有值时图片上传优先走 Blob */
+export function getBlobReadWriteToken(): string {
+  return process.env.BLOB_READ_WRITE_TOKEN?.trim() || ''
+}
+
 /** 后台登录口令，对齐旧 PLATFORM_KEY */
 export function getPlatformKey(): string {
   return requireEnv('PLATFORM_KEY')

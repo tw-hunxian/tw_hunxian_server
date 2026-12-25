@@ -1,6 +1,7 @@
 import 'server-only'
 import { createHmac } from 'crypto'
-import { getOssConfig, getStoresDrive } from '@/lib/env'
+import { put } from '@vercel/blob'
+import { getBlobReadWriteToken, getOssConfig, getStoresDrive } from '@/lib/env'
 
 export class ImageUploadError extends Error {
   constructor(message: string, public code = 1) {
@@ -82,12 +83,40 @@ async function uploadToOss(objectKey: string, body: Buffer, contentType: string)
   return objectKey // 对齐旧版：返回相对路径（无域名）
 }
 
-// 对齐 GlobalController::imageUpload
+async function uploadToBlob(objectKey: string, body: Buffer, contentType: string, token: string): Promise<string> {
+  try {
+    // 商品图需浏览器直链；Store 须为 Public，与 access: 'public' 一致
+    const blob = await put(objectKey, body, {
+      access: 'public',
+      token,
+      contentType,
+      addRandomSuffix: false,
+    })
+    return blob.url // 完整 https URL，getFullPath 会原样透传
+  } catch (err) {
+    console.error('[imageUpload/blob]', err)
+    throw new ImageUploadError('文件上傳失敗')
+  }
+}
+
+// 对齐 GlobalController::imageUpload；有 BLOB_READ_WRITE_TOKEN 时优先 Vercel Blob
 export async function uploadImageFile(file: File, type = IMAGE_TYPE_AVATAR): Promise<{ url: string }> {
   if (!file || !(file instanceof File) || file.size <= 0) {
     throw new ImageUploadError('請選擇圖片')
   }
   assertImageSize(file.size, type)
+
+  const cfg = getOssConfig()
+  const prefix = prefixForType(cfg.directory, type)
+  const objectKey = `${prefix}/${stampName(file.name || 'image.jpg')}`
+  const buf = Buffer.from(await file.arrayBuffer())
+  const contentType = file.type || 'application/octet-stream'
+
+  const blobToken = getBlobReadWriteToken()
+  if (blobToken) {
+    const url = await uploadToBlob(objectKey, buf, contentType, blobToken)
+    return { url }
+  }
 
   const drive = getStoresDrive()
   if (drive !== 'oss') {
@@ -95,11 +124,6 @@ export async function uploadImageFile(file: File, type = IMAGE_TYPE_AVATAR): Pro
     throw new ImageUploadError('當前僅支持 OSS 上傳，請設置 STORES_DRIVE=oss')
   }
 
-  const cfg = getOssConfig()
-  const prefix = prefixForType(cfg.directory, type)
-  const objectKey = `${prefix}/${stampName(file.name || 'image.jpg')}`
-  const buf = Buffer.from(await file.arrayBuffer())
-  const contentType = file.type || 'application/octet-stream'
   const url = await uploadToOss(objectKey, buf, contentType)
   return { url }
 }

@@ -24,3 +24,15 @@ export async function getHotValueMap(play: string, ids: number[]): Promise<Recor
     return {}
   }
 }
+
+// 对齐 BoxHotValue::del：下架时清 Redis 热度
+export async function delHotValue(play: string, id: number): Promise<void> {
+  if (id <= 0) return
+  try {
+    const redis = getRedis()
+    await redis.del(buildRedisKey(`${play}:hot_value:${id}`))
+  }
+  catch {
+    // Redis 不可用时忽略，与旧库 del 失败不阻断主流程一致
+  }
+}

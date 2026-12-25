@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { bigint, integer, pgTable, smallint, timestamp, varchar, text } from 'drizzle-orm/pg-core'
+import { bigint, integer, numeric, pgTable, smallint, timestamp, varchar, text } from 'drizzle-orm/pg-core'
 
 // 统计页用到的表（库已迁移，仅补 Drizzle，只读）
 
@@ -47,4 +47,24 @@ export const mhSeasonRewardReceiveRecord = pgTable('mh_season_reward_receive_rec
   seasonRewardId: bigint('season_reward_id', { mode: 'number' }).notNull().default(0),
   uid: bigint('uid', { mode: 'number' }).notNull().default(0),
   createTime: timestamp('create_time', { withTimezone: true }),
+})
+
+// 商品转化率（GoodsConversionModel）；主键即 goods_id
+export const mhGoodsConversion = pgTable('mh_goods_conversion', {
+  goodsId: bigint('goods_id', { mode: 'number' }).primaryKey(),
+  recoveryRate: numeric('recovery_rate', { precision: 10, scale: 2, mode: 'number' }).default(0),
+  pendingRate: numeric('pending_rate', { precision: 10, scale: 2, mode: 'number' }).default(0),
+  shippingRate: numeric('shipping_rate', { precision: 10, scale: 2, mode: 'number' }).default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+// 商品曝光/点击（GoodsExposeModel）
+export const mhGoodsExpose = pgTable('mh_goods_expose', {
+  goodsExposeId: bigint('goods_expose_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_goods_expose_goods_expose_id_seq'::regclass)`),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull(),
+  clickNum: integer('click_num').notNull().default(0),
+  uidList: text('uid_list'), // JSON 数组 [uid,...]
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
 })
