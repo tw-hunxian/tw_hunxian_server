@@ -8,7 +8,13 @@ import { bigint, index, integer, numeric, pgTable, primaryKey, smallint, text, t
 export const mhConfig = pgTable('mh_config', {
   configId: bigint('config_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_config_id_seq'::regclass)`),
   name: varchar('name', { length: 64 }).notNull(),
+  group: varchar('group', { length: 64 }).notNull().default(''), // 配置分组，如「基础配置」
+  title: varchar('title', { length: 128 }).notNull().default(''),
+  tip: varchar('tip', { length: 255 }).notNull().default(''),
+  type: varchar('type', { length: 32 }).notNull().default(''),
   value: text('value').notNull().default(''),
+  content: text('content'),
+  extend: text('extend'),
 }, t => [index('mh_config_name_idx').on(t.name)])
 
 export const mhBanner = pgTable('mh_banner', {
@@ -174,7 +180,9 @@ export const mhOrder = pgTable('mh_order', {
   snapDiscountsRate: numeric('snap_discounts_rate', { precision: 4, scale: 2, mode: 'number' }).notNull().default(0),
   payMode: smallint('pay_mode').notNull().default(0), // 1平台币 2现金 3盲盒币
   payChannel: varchar('pay_channel', { length: 16 }).notNull().default(''),
+  tradeNo: varchar('trade_no', { length: 64 }).notNull().default(''), // 第三方交易号
   isPay: smallint('is_pay').notNull().default(0), // 1已支付
+  isRefund: smallint('is_refund').notNull().default(0), // 1已退款
   payTime: timestamp('pay_time', { withTimezone: true }),
   customData: text('custom_data'), // DIY 等玩法存 wish/floors JSON
   createTime: timestamp('create_time', { withTimezone: true }),

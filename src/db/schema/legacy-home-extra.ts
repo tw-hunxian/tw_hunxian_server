@@ -4,7 +4,8 @@ import { bigint, date, index, integer, numeric, pgTable, smallint, text, timesta
 // 首页未迁移接口涉及的补充表定义；字段类型严格遵循 migration-field-types.mdc（tinyint -> smallint，datetime 可空无默认）
 
 export const mhVisitorRecords = pgTable('mh_visitor_records', {
-  visitorRecordId: bigint('visitor_record_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_visitor_records_visitor_record_id_seq'::regclass)`),
+  // 物理列与线上一致：visitor_records_id（旧 MySQL / pgloader）
+  visitorRecordId: bigint('visitor_records_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_visitor_records_visitor_records_id_seq'::regclass)`),
   ip: varchar('ip', { length: 64 }).notNull().default(''),
   createTime: timestamp('create_time', { withTimezone: true }),
 })
@@ -159,6 +160,8 @@ export const mhIntegralLog = pgTable('mh_integral_log', {
   num: bigint('num', { mode: 'number' }).notNull().default(0),
   after: bigint('after', { mode: 'number' }).notNull().default(0),
   introduce: varchar('introduce', { length: 255 }).notNull().default(''),
+  adminId: bigint('admin_id', { mode: 'number' }).notNull().default(0), // 后台操作人
+  remark: text('remark'), // 后台备注
   sourceId: integer('source_id').notNull().default(0),
   createTime: timestamp('create_time', { withTimezone: true }),
 })
@@ -172,7 +175,25 @@ export const mhPointsLog = pgTable('mh_points_log', {
   num: bigint('num', { mode: 'number' }).notNull().default(0),
   after: bigint('after', { mode: 'number' }).notNull().default(0),
   introduce: varchar('introduce', { length: 255 }).notNull().default(''),
+  adminId: bigint('admin_id', { mode: 'number' }).notNull().default(0), // 后台操作人
   sourceId: integer('source_id').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+})
+
+// 盲盒活动发放记录；reward_type 1百分比 2平台币 3商品 4优惠券 5保底
+export const mhBoxActivityRecord = pgTable('mh_box_activity_record', {
+  boxActivityRecordId: bigint('box_activity_record_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_box_activity_record_box_activity_record_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  orderId: bigint('order_id', { mode: 'number' }).notNull().default(0),
+  sonOrderId: bigint('son_order_id', { mode: 'number' }).notNull().default(0),
+  boxActivityId: bigint('box_activity_id', { mode: 'number' }).notNull().default(0),
+  boxType: smallint('box_type').notNull().default(0), // 1无限 5闯关
+  rewardType: smallint('reward_type').notNull().default(0), // 1百分比 2平台币 3商品 4优惠券 5保底
+  rewardCoinType: smallint('reward_coin_type').notNull().default(1), // 1平台币 3盲盒币（reward_type=1,2）
+  masterId: bigint('master_id', { mode: 'number' }).notNull().default(0), // boundless_id / stages_id
+  rewardCondition: integer('reward_condition').notNull().default(0), // 触发条件（等级/关卡等）
+  rewardValue: bigint('reward_value', { mode: 'number' }).notNull().default(0), // 分值或 goods_id/coupon_id
+  num: integer('num').notNull().default(1), // 优惠券等数量
   createTime: timestamp('create_time', { withTimezone: true }),
 })
 
@@ -200,7 +221,18 @@ export const mhBoxCoinLog = pgTable('mh_box_coin_log', {
   num: bigint('num', { mode: 'number' }).notNull().default(0),
   after: bigint('after', { mode: 'number' }).notNull().default(0),
   introduce: varchar('introduce', { length: 255 }).notNull().default(''),
+  adminId: bigint('admin_id', { mode: 'number' }).notNull().default(0), // 后台操作人
+  remark: text('remark'), // 后台备注
   sourceId: integer('source_id').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+})
+
+// 用户间平台币赠送记录
+export const mhIntegralGive = pgTable('mh_integral_give', {
+  integralGiveId: bigint('integral_give_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_integral_give_id_seq'::regclass)`),
+  senderId: bigint('sender_id', { mode: 'number' }).notNull().default(0),
+  recipientId: bigint('recipient_id', { mode: 'number' }).notNull().default(0),
+  num: bigint('num', { mode: 'number' }).notNull().default(0), // 分
   createTime: timestamp('create_time', { withTimezone: true }),
 })
 

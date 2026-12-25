@@ -1,7 +1,7 @@
 import { eq, and, inArray } from 'drizzle-orm'
 import bcrypt from 'bcryptjs'
 import { db } from '@/db'
-import { mhAdmin, mhAuthGroup, mhIpWhitelist } from '@/db/schema'
+import { mhAdmin, mhAuthGroup, mhConfig, mhIpWhitelist } from '@/db/schema'
 import { getRedis, buildRedisKey } from '@/lib/common/redis'
 import { getHongKongNow } from '@/lib/common/hong-kong-time'
 import { getMonopolyGridNum, getPlatformKey, getWhiteAdminPhone } from '@/lib/env'
@@ -213,13 +213,29 @@ export async function loginByAccount(input: {
     }),
   )
 
+  // 对齐 ConfigModel::getGroupLists('基础配置')；前端用 name/value（如 source_domain_name）
+  const sysInit = await db
+    .select({
+      config_id: mhConfig.configId,
+      name: mhConfig.name,
+      group: mhConfig.group,
+      title: mhConfig.title,
+      tip: mhConfig.tip,
+      type: mhConfig.type,
+      value: mhConfig.value,
+      content: mhConfig.content,
+      extend: mhConfig.extend,
+    })
+    .from(mhConfig)
+    .where(eq(mhConfig.group, '基础配置'))
+
   const { token: _t, login_ip: _ip, ...userInfo } = session
   return {
     ok: true,
     data: {
       token,
       user_info: userInfo,
-      sys_init: [], // 首页暂不依赖；后续可迁 ConfigModel::getGroupLists
+      sys_init: sysInit,
       menu: [],
       client_host: process.env.GOEASY_CLIENT_HOST?.trim() || 'hangzhou.goeasy.io',
       client_key: process.env.GOEASY_CLIENT_KEY?.trim() || '',

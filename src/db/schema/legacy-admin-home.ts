@@ -22,6 +22,9 @@ export const mhUserRechargeOrder = pgTable('mh_user_recharge_order', {
   price: bigint('price', { mode: 'number' }).notNull().default(0), // 分
   giftOptions: bigint('gift_options', { mode: 'number' }).notNull().default(0), // 充值赠送，分
   isPay: smallint('is_pay').notNull().default(0),
+  issueInvoice: smallint('issue_invoice').notNull().default(0), // 0否 1是
+  invoiceType: smallint('invoice_type').notNull().default(0), // 1邮箱 2手机条码 3捐赠
+  invoiceValue: varchar('invoice_value', { length: 255 }).notNull().default(''),
   payTime: timestamp('pay_time', { withTimezone: true }),
   createTime: timestamp('create_time', { withTimezone: true }),
 })
@@ -35,6 +38,49 @@ export const mhDailyStatisticsBalance = pgTable('mh_daily_statistics_balance', {
   sumSoulCoins: bigint('sum_soul_coins', { mode: 'number' }).notNull().default(0),
   sumBagPrice: bigint('sum_bag_price', { mode: 'number' }).notNull().default(0),
   sumSendOrderBagPrice: bigint('sum_send_order_bag_price', { mode: 'number' }).notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+})
+
+// 历史盈亏日汇总（库应已 pgloader 迁入，仅补 Drizzle）
+export const mhDailyStatistics = pgTable('mh_daily_statistics', {
+  statisticsId: bigint('statistics_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_daily_statistics_statistics_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  date: varchar('date', { length: 10 }).notNull().default(''), // YYYY-MM-DD，与旧 char(10) 字符串比较一致
+  rechargeSumIntegral: bigint('recharge_sum_integral', { mode: 'number' }).notNull().default(0),
+  rechargeIntegral: bigint('recharge_integral', { mode: 'number' }).notNull().default(0),
+  mallSumPrice: bigint('mall_sum_price', { mode: 'number' }).notNull().default(0),
+  mallSumIntegral: bigint('mall_sum_integral', { mode: 'number' }).notNull().default(0),
+  sumIntegral: bigint('sum_integral', { mode: 'number' }).notNull().default(0),
+  sumBoxCoin: bigint('sum_box_coin', { mode: 'number' }).notNull().default(0),
+  sumGameCoin: bigint('sum_game_coin', { mode: 'number' }).notNull().default(0),
+  rocketCashoutAmount: bigint('rocket_cashout_amount', { mode: 'number' }).notNull().default(0),
+  sumCash: bigint('sum_cash', { mode: 'number' }).notNull().default(0),
+  totalPrice: bigint('total_price', { mode: 'number' }).notNull().default(0),
+  sumRecoveryPrice: bigint('sum_recovery_price', { mode: 'number' }).notNull().default(0),
+  sumBagPrice: bigint('sum_bag_price', { mode: 'number' }).notNull().default(0),
+  activityCostPrice: bigint('activity_cost_price', { mode: 'number' }).notNull().default(0),
+  activityRecoveryPrice: bigint('activity_recovery_price', { mode: 'number' }).notNull().default(0),
+  pointsGoodsCostPrice: bigint('points_goods_cost_price', { mode: 'number' }).notNull().default(0),
+  pointsGoodsRecoveryPrice: bigint('points_goods_recovery_price', { mode: 'number' }).notNull().default(0),
+  monopolyGoodsPrice: bigint('monopoly_goods_price', { mode: 'number' }).notNull().default(0),
+  monopolyGoodsRecoveryPrice: bigint('monopoly_goods_recovery_price', { mode: 'number' }).notNull().default(0),
+  gameCoinGoodsPrice: bigint('game_coin_goods_price', { mode: 'number' }).notNull().default(0),
+  sumBoxPrice: bigint('sum_box_price', { mode: 'number' }).notNull().default(0),
+  kingCommission: bigint('king_commission', { mode: 'number' }).notNull().default(0),
+  giveSumIntegral: bigint('give_sum_integral', { mode: 'number' }).notNull().default(0),
+  giveSumBoxCoin: bigint('give_sum_box_coin', { mode: 'number' }).notNull().default(0),
+  seasonReward: bigint('season_reward', { mode: 'number' }).notNull().default(0),
+  seasonRewardBoxCoin: bigint('season_reward_box_coin', { mode: 'number' }).notNull().default(0),
+  redpacketSumPrice: bigint('redpacket_sum_price', { mode: 'number' }).notNull().default(0),
+  redpacketSumBoxCoin: bigint('redpacket_sum_box_coin', { mode: 'number' }).notNull().default(0),
+  milkSubsidy: bigint('milk_subsidy', { mode: 'number' }).notNull().default(0),
+  milkSubsidyBoxCoin: bigint('milk_subsidy_box_coin', { mode: 'number' }).notNull().default(0),
+  sumMilkSubsidyGoodsPrice: bigint('sum_milk_subsidy_goods_price', { mode: 'number' }).notNull().default(0),
+  sumMarketPrice: bigint('sum_market_price', { mode: 'number' }).notNull().default(0),
+  sumPendingSalePrice: bigint('sum_pending_sale_price', { mode: 'number' }).notNull().default(0),
+  sumMarketCommission: bigint('sum_market_commission', { mode: 'number' }).notNull().default(0),
+  sumPendingSaleCommission: bigint('sum_pending_sale_commission', { mode: 'number' }).notNull().default(0),
+  totalProfit: bigint('total_profit', { mode: 'number' }).notNull().default(0),
   createTime: timestamp('create_time', { withTimezone: true }),
 })
 
@@ -68,6 +114,7 @@ export const mhRedPacketReceiveLog = pgTable('mh_red_packet_receive_log', {
   redPacketId: bigint('red_packet_id', { mode: 'number' }).notNull().default(0),
   uid: bigint('uid', { mode: 'number' }).notNull().default(0),
   money: bigint('money', { mode: 'number' }).notNull().default(0), // 分
+  coinType: smallint('coin_type').notNull().default(0), // 1平台币 3盲盒币（库已有列）
   createTime: timestamp('create_time', { withTimezone: true }),
 })
 

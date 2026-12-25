@@ -1,0 +1,26 @@
+import { fail, ok } from '@/lib/response'
+import { requireAdminAuth } from '@/lib/admin/auth'
+import { giveBoxCoinStatistics, giveStatistics } from '@/lib/admin/give-statistics'
+
+export async function GET(req: Request) {
+  const auth = await requireAdminAuth(req)
+  if (!auth.ok) return auth.response
+
+  const { searchParams } = new URL(req.url)
+  const startDate = (searchParams.get('start_date') || '').trim()
+  const endDate = (searchParams.get('end_date') || '').trim()
+  if (!startDate) return fail('开始时间不能为空')
+  if (!endDate) return fail('结束时间不能为空')
+
+  const code = (searchParams.get('code') || '').trim()
+  const coinType = Number(searchParams.get('coin_type') || 1)
+  if (![1, 3].includes(coinType)) return fail('参数错误')
+  const adminId = searchParams.get('admin_id') || ''
+  if (adminId && (!Number.isInteger(Number(adminId)) || Number(adminId) < 1)) {
+    return fail('管理员参数错误')
+  }
+
+  const f = { code, adminId, startDate, endDate }
+  const data = coinType === 3 ? await giveBoxCoinStatistics(f) : await giveStatistics(f)
+  return ok(data)
+}

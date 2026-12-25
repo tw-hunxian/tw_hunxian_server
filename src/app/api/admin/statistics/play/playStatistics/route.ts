@@ -1,0 +1,18 @@
+import { fail, ok } from '@/lib/response'
+import { requireAdminAuth } from '@/lib/admin/auth'
+import { playStatistics } from '@/lib/admin/play-statistics'
+
+export async function GET(req: Request) {
+  const auth = await requireAdminAuth(req)
+  if (!auth.ok) return auth.response
+
+  const { searchParams } = new URL(req.url)
+  const startDate = (searchParams.get('start_date') || '').trim()
+  const endDate = (searchParams.get('end_date') || '').trim()
+  if (!startDate) return fail('开始时间不能为空')
+  if (!endDate) return fail('结束时间不能为空')
+
+  const code = (searchParams.get('code') || '').trim()
+  const data = await playStatistics({ code, startDate, endDate })
+  return ok(data)
+}
