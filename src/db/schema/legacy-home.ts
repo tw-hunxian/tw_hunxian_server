@@ -326,13 +326,17 @@ export const mhKing = pgTable('mh_king', {
   vipLevel: integer('vip_level').notNull().default(0),
   discountsRate: numeric('discounts_rate', { precision: 4, scale: 2, mode: 'number' }).notNull().default(0),
   commissionRate: numeric('commission_rate', { precision: 10, scale: 2, mode: 'number' }).notNull().default(0), // 魔王佣金比例%
-  commissionExpire: integer('commission_expire').notNull().default(0), // 佣金有效抽数
+  commissionExpire: integer('commission_expire').notNull().default(0), // 佣金有效抽数（旧 UI 弃用，仍入库）
   newUser: smallint('new_user').notNull().default(0),
   hotValue: integer('hot_value').notNull().default(0),
+  singleCost: numeric('single_cost', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0), // 元，期望成本
+  profit: numeric('profit', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0), // 元（已扣佣金）
+  profitRate: numeric('profit_rate', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0), // 百分数
   tagText: varchar('tag_text', { length: 32 }).notNull().default(''),
   tagColor: varchar('tag_color', { length: 16 }).notNull().default(''),
   tagBgColor: varchar('tag_bg_color', { length: 16 }).notNull().default(''),
   channel: integer('channel').notNull().default(31),
+  recommend: smallint('recommend').notNull().default(0), // 1推荐到首页热门
   weigh: integer('weigh').notNull().default(0),
   isRelease: smallint('is_release').notNull().default(1),
   status: smallint('status').notNull().default(0),
@@ -351,6 +355,9 @@ export const mhBoundless = pgTable('mh_boundless', {
   discountsRate: numeric('discounts_rate', { precision: 4, scale: 2, mode: 'number' }).notNull().default(0),
   newUser: smallint('new_user').notNull().default(0),
   hotValue: integer('hot_value').notNull().default(0),
+  singleCost: numeric('single_cost', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0), // 元，单抽期望成本
+  profit: numeric('profit', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0), // 元
+  profitRate: numeric('profit_rate', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0), // 百分数，保留 2 位小数
   tagText: varchar('tag_text', { length: 32 }).notNull().default(''),
   tagColor: varchar('tag_color', { length: 16 }).notNull().default(''),
   tagBgColor: varchar('tag_bg_color', { length: 16 }).notNull().default(''),
@@ -360,6 +367,7 @@ export const mhBoundless = pgTable('mh_boundless', {
   isRelease: smallint('is_release').notNull().default(1),
   status: smallint('status').notNull().default(0),
   createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
 }, t => [index('mh_boundless_list_idx').on(t.isRelease, t.status, t.categoryId, t.weigh)])
 
 // 现库 mh_stages 无 big_pic、discounts_rate（旧版闯关赏也无），勿在 schema 里声明以免 select() 炸库
@@ -372,6 +380,9 @@ export const mhStages = pgTable('mh_stages', {
   vipLevel: integer('vip_level').notNull().default(0),
   newUser: smallint('new_user').notNull().default(0),
   hotValue: integer('hot_value').notNull().default(0),
+  singleCost: numeric('single_cost', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0), // 元，期望成本
+  profit: numeric('profit', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0), // 元
+  profitRate: numeric('profit_rate', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0), // 百分数
   tagText: varchar('tag_text', { length: 32 }).notNull().default(''),
   tagColor: varchar('tag_color', { length: 16 }).notNull().default(''),
   tagBgColor: varchar('tag_bg_color', { length: 16 }).notNull().default(''),
@@ -381,6 +392,7 @@ export const mhStages = pgTable('mh_stages', {
   isRelease: smallint('is_release').notNull().default(1),
   status: smallint('status').notNull().default(0),
   createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
 }, t => [index('mh_stages_list_idx').on(t.isRelease, t.status, t.categoryId, t.weigh)])
 
 export const mhCasing = pgTable('mh_casing', {
@@ -394,6 +406,9 @@ export const mhCasing = pgTable('mh_casing', {
   discountsRate: numeric('discounts_rate', { precision: 4, scale: 2, mode: 'number' }).notNull().default(0),
   newUser: smallint('new_user').notNull().default(0),
   hotValue: integer('hot_value').notNull().default(0),
+  singleCost: numeric('single_cost', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0), // 元，期望成本
+  profit: numeric('profit', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0), // 元
+  profitRate: numeric('profit_rate', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0), // 百分数
   tagText: varchar('tag_text', { length: 32 }).notNull().default(''),
   tagColor: varchar('tag_color', { length: 16 }).notNull().default(''),
   tagBgColor: varchar('tag_bg_color', { length: 16 }).notNull().default(''),
@@ -403,7 +418,35 @@ export const mhCasing = pgTable('mh_casing', {
   isRelease: smallint('is_release').notNull().default(1),
   status: smallint('status').notNull().default(0),
   createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
 }, t => [index('mh_casing_list_idx').on(t.isRelease, t.status, t.categoryId, t.weigh)])
+
+// 钥匙赏主表（对齐旧 GoldenkeyModel；利润列若库缺见 sql/）
+export const mhGoldenkey = pgTable('mh_goldenkey', {
+  goldenkeyId: bigint('goldenkey_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_goldenkey_id_seq'::regclass)`),
+  categoryId: bigint('category_id', { mode: 'number' }).notNull().default(0),
+  name: varchar('name', { length: 128 }).notNull().default(''),
+  coverPic: varchar('cover_pic', { length: 255 }).notNull().default(''),
+  bigPic: varchar('big_pic', { length: 255 }).notNull().default(''),
+  price: bigint('price', { mode: 'number' }).notNull().default(0),
+  vipLevel: integer('vip_level').notNull().default(0),
+  discountsRate: numeric('discounts_rate', { precision: 4, scale: 2, mode: 'number' }).notNull().default(0),
+  newUser: smallint('new_user').notNull().default(0),
+  hotValue: integer('hot_value').notNull().default(0),
+  singleCost: numeric('single_cost', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0), // 元，期望成本
+  profit: numeric('profit', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0), // 元
+  profitRate: numeric('profit_rate', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0), // 百分数
+  tagText: varchar('tag_text', { length: 32 }).notNull().default(''),
+  tagColor: varchar('tag_color', { length: 16 }).notNull().default(''),
+  tagBgColor: varchar('tag_bg_color', { length: 16 }).notNull().default(''),
+  channel: integer('channel').notNull().default(31),
+  recommend: smallint('recommend').notNull().default(0), // 1推荐到首页热门
+  weigh: integer('weigh').notNull().default(0),
+  isRelease: smallint('is_release').notNull().default(1),
+  status: smallint('status').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+}, t => [index('mh_goldenkey_list_idx').on(t.isRelease, t.status, t.categoryId, t.weigh)])
 
 export const mhTouch = pgTable('mh_touch', {
   touchId: bigint('touch_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_touch_id_seq'::regclass)`),
@@ -416,14 +459,19 @@ export const mhTouch = pgTable('mh_touch', {
   discountsRate: numeric('discounts_rate', { precision: 4, scale: 2, mode: 'number' }).notNull().default(0),
   newUser: smallint('new_user').notNull().default(0),
   hotValue: integer('hot_value').notNull().default(0),
+  singleCost: numeric('single_cost', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0), // 元，期望成本
+  profit: numeric('profit', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0), // 元
+  profitRate: numeric('profit_rate', { precision: 12, scale: 2, mode: 'number' }).notNull().default(0), // 百分数
   tagText: varchar('tag_text', { length: 32 }).notNull().default(''),
   tagColor: varchar('tag_color', { length: 16 }).notNull().default(''),
   tagBgColor: varchar('tag_bg_color', { length: 16 }).notNull().default(''),
   channel: integer('channel').notNull().default(31),
+  recommend: smallint('recommend').notNull().default(0), // 1推荐到首页热门
   weigh: integer('weigh').notNull().default(0),
   isRelease: smallint('is_release').notNull().default(1),
   status: smallint('status').notNull().default(0),
   createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
 }, t => [index('mh_touch_list_idx').on(t.isRelease, t.status, t.categoryId, t.weigh)])
 
 // 消息/广播表：is_all=true 为平台全员消息，否则只发给 to_uid；is_release=false 为下架

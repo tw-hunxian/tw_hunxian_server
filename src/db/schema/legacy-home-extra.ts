@@ -439,6 +439,73 @@ export const mhBoundlessPrize = pgTable('mh_boundless_prize', {
   updateTime: timestamp('update_time', { withTimezone: true }),
 }, t => [index('mh_boundless_prize_bid_idx').on(t.boundlessId)])
 
+// 钥匙赏奖池
+export const mhGoldenkeyPrize = pgTable('mh_goldenkey_prize', {
+  goldenkeyPrizeId: bigint('goldenkey_prize_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_goldenkey_prize_id_seq'::regclass)`),
+  goldenkeyId: bigint('goldenkey_id', { mode: 'number' }).notNull().default(0),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull().default(0),
+  level: integer('level').notNull().default(0),
+  probability: integer('probability').notNull().default(0), // 千分位整数
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+}, t => [index('mh_goldenkey_prize_gid_idx').on(t.goldenkeyId)])
+
+// 钥匙赏等级概率/升级浮动（goldenkey_list）
+export const mhGoldenkeyProbability = pgTable('mh_goldenkey_probability', {
+  goldenkeyProbabilityId: bigint('goldenkey_probability_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_goldenkey_probability_id_seq'::regclass)`),
+  goldenkeyId: bigint('goldenkey_id', { mode: 'number' }).notNull().default(0),
+  level: integer('level').notNull().default(0),
+  probability: integer('probability').notNull().default(0), // 获得钥匙概率，千分位
+  isOpenUpgrade: smallint('is_open_upgrade').notNull().default(0), // 1开启升级
+  upperLimitFloat: integer('upper_limit_float').notNull().default(0), // 上浮 %
+  lowerLimitFloat: integer('lower_limit_float').notNull().default(0), // 下浮 %
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+}, t => [index('mh_goldenkey_probability_gid_idx').on(t.goldenkeyId)])
+
+// 钥匙赏抽奖子单
+export const mhGoldenkeyOrder = pgTable('mh_goldenkey_order', {
+  goldenkeyOrderId: bigint('goldenkey_order_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_goldenkey_order_id_seq'::regclass)`),
+  orderId: bigint('order_id', { mode: 'number' }).notNull().default(0),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  nickname: varchar('nickname', { length: 64 }).notNull().default(''),
+  avatar: varchar('avatar', { length: 255 }).notNull().default(''),
+  goldenkeyId: bigint('goldenkey_id', { mode: 'number' }).notNull().default(0),
+  goldenkeyPrizeId: bigint('goldenkey_prize_id', { mode: 'number' }).notNull().default(0),
+  goodsId: bigint('goods_id', { mode: 'number' }).notNull().default(0),
+  prizeBagId: bigint('prize_bag_id', { mode: 'number' }).notNull().default(0),
+  isGoldenkey: smallint('is_goldenkey').notNull().default(0), // 1抽到钥匙
+  sortNum: bigint('sort_num', { mode: 'number' }).notNull().default(0),
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+}, t => [index('mh_goldenkey_order_gid_idx').on(t.goldenkeyId, t.goldenkeyOrderId)])
+
+// 钥匙赏升级记录
+export const mhGoldenkeyRecord = pgTable('mh_goldenkey_record', {
+  goldenkeyRecordId: bigint('goldenkey_record_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_goldenkey_record_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0),
+  getGoldenkeyOrderId: bigint('get_goldenkey_order_id', { mode: 'number' }).notNull().default(0),
+  getGoldenkeyId: bigint('get_goldenkey_id', { mode: 'number' }).notNull().default(0),
+  getGoldenkeyTime: timestamp('get_goldenkey_time', { withTimezone: true }),
+  getPrizeBagId: bigint('get_prize_bag_id', { mode: 'number' }).notNull().default(0),
+  upgradeGoldenkeyOrderId: bigint('upgrade_goldenkey_order_id', { mode: 'number' }).notNull().default(0),
+  upgradeGoldenkeyId: bigint('upgrade_goldenkey_id', { mode: 'number' }).notNull().default(0),
+  upgradeGoldenkeyPrizeId: bigint('upgrade_goldenkey_prize_id', { mode: 'number' }).notNull().default(0),
+  upgradeGoodsId: bigint('upgrade_goods_id', { mode: 'number' }).notNull().default(0),
+  upgradePrizeBagId: bigint('upgrade_prize_bag_id', { mode: 'number' }).notNull().default(0),
+  convertPrizeId: bigint('convert_prize_id', { mode: 'number' }).notNull().default(0),
+  convertGoodsId: bigint('convert_goods_id', { mode: 'number' }).notNull().default(0),
+  convertGoldenkeyOrderId: bigint('convert_goldenkey_order_id', { mode: 'number' }).notNull().default(0),
+  convertPrizeBagId: bigint('convert_prize_bag_id', { mode: 'number' }).notNull().default(0),
+  isUpgrade: smallint('is_upgrade').notNull().default(0), // 1已升级
+  upgradeTime: timestamp('upgrade_time', { withTimezone: true }),
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
 // 无限赏抽奖子单
 export const mhBoundlessOrder = pgTable('mh_boundless_order', {
   boundlessOrderId: bigint('boundless_order_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_boundless_order_id_seq'::regclass)`),
