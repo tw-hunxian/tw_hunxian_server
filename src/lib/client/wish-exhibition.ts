@@ -111,7 +111,7 @@ async function rewardHandle(wishExhibitionId: number, domain: string): Promise<W
       || val.rewardType === REWARD_TYPE_POINTS
       || val.rewardType === REWARD_TYPE_BOX_COIN
     ) {
-      item.reward_value = fenToYuan(val.rewardValue)
+      item.reward_value = fenToYuan(Number(val.rewardValue))
     }
     else if (val.rewardType === REWARD_TYPE_GOODS) {
       const [goods] = await db

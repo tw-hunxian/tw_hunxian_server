@@ -1,11 +1,16 @@
 import 'server-only'
-import { and, asc, count, desc, eq, lt, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, lt, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import {
   mhBoundless,
   mhBoundlessOrder,
   mhBoundlessPrize,
   mhBoutique,
+  mhBoxActivity,
+  mhBoxActivityBind,
+  mhBoxActivityRecord,
+  mhBoxActivityReward,
+  mhCoupon,
   mhGoods,
   mhUser,
   mhUserLotteryNum,
@@ -19,7 +24,7 @@ import {
   getSourceDomainName,
   intToPercentage,
 } from '@/lib/client/format'
-import { toHongKongTimestamp } from '@/lib/common/hong-kong-time'
+import { getHongKongDateString, toHongKongTimestamp } from '@/lib/common/hong-kong-time'
 import { buildRedisKey, getRedis } from '@/lib/common/redis'
 
 function formatHongKongTime(date: Date | null): string {
@@ -28,10 +33,19 @@ function formatHongKongTime(date: Date | null): string {
 }
 
 const IS_RELEASE_HIDE = 0
+const IS_RELEASE_SHOW = 1
 const STATUS_DELETE = 1
 const STATUS_NORMAL = 0
 const BOUTIQUE_KEY_BOUNDLESS = 'boundless'
 const PLAY_TYPE_BOUNDLESS = 1 // UserLotteryNumModel::PLAY_TYPE_BOUNDLESS
+const BOX_TYPE_BOUNDLESS = 1
+const REWARD_TYPE_PERCENT = 1
+const REWARD_TYPE_COIN = 2
+const REWARD_TYPE_GOODS = 3
+const REWARD_TYPE_COUPON = 4
+const REWARD_TYPE_GUARANTEE = 5
+// reward_value 库内 varchar，join bigint 主键时显式转换
+const rewardValueAsBigint = sql`${mhBoxActivityReward.rewardValue}::bigint`
 
 export class BoundlessError extends Error {
   constructor(message: string) {
@@ -93,7 +107,168 @@ async function getFreeLotteryNum(uid: number, boundlessId: number): Promise<numb
   return Number(row?.num ?? 0)
 }
 
-// GET detail — 对齐 BoundlessController::detail（心愿 FAB / 活动奖励本批简化）
+// 对齐 BoxActivityModel::getBoxActivityInfo + BoxActivityService::getBoxActivityReward
+async function getBoxActivityReward(masterId: number, boxType: number, domain: string) {
+  const [boxActivity] = await db
+    .select({
+      boxActivityId: mhBoxActivity.boxActivityId,
+      rewardType: mhBoxActivity.rewardType,
+      rewardCoinType: mhBoxActivity.rewardCoinType,
+    })
+    .from(mhBoxActivityBind)
+    .innerJoin(mhBoxActivity, eq(mhBoxActivity.boxActivityId, mhBoxActivityBind.boxActivityId))
+    .where(and(
+      eq(mhBoxActivityBind.masterId, masterId),
+      eq(mhBoxActivityBind.status, STATUS_NORMAL),
+      eq(mhBoxActivity.boxType, boxType),
+      eq(mhBoxActivity.isRelease, IS_RELEASE_SHOW),
+      eq(mhBoxActivity.status, STATUS_NORMAL),
+    ))
+    .limit(1)
+
+  if (!boxActivity) return {}
+
+  const boxActivityId = boxActivity.boxActivityId
+  const rewardType = Number(boxActivity.rewardType)
+  const data: {
+    box_activity_id: number
+    reward_type: number
+    coin_type: number
+    reward_list: unknown[]
+  } = {
+    box_activity_id: boxActivityId,
+    reward_type: rewardType,
+    coin_type: Number(boxActivity.rewardCoinType),
+    reward_list: [],
+  }
+
+  if (rewardType === REWARD_TYPE_PERCENT || rewardType === REWARD_TYPE_COIN) {
+    const rows = await db
+      .select({
+        rewardCondition: mhBoxActivityReward.rewardCondition,
+        rewardValue: mhBoxActivityReward.rewardValue,
+        maxRewardNum: mhBoxActivityReward.maxRewardNum,
+      })
+      .from(mhBoxActivityReward)
+      .where(and(
+        eq(mhBoxActivityReward.boxActivityId, boxActivityId),
+        eq(mhBoxActivityReward.status, STATUS_NORMAL),
+      ))
+    data.reward_list = rows.map(r => ({
+      reward_condition: r.rewardCondition,
+      reward_value: r.rewardValue,
+      max_reward_num: r.maxRewardNum,
+    }))
+    return data
+  }
+
+  if (rewardType === REWARD_TYPE_GOODS) {
+    const rows = await db
+      .select({
+        rewardCondition: mhBoxActivityReward.rewardCondition,
+        rewardValue: mhBoxActivityReward.rewardValue,
+        maxRewardNum: mhBoxActivityReward.maxRewardNum,
+        goodsId: mhGoods.goodsId,
+        name: mhGoods.name,
+        coverPic: mhGoods.coverPic,
+        price: mhGoods.price,
+        costPrice: mhGoods.costPrice,
+        recoveryPrice: mhGoods.recoveryPrice,
+        goodsType: mhGoods.goodsType,
+      })
+      .from(mhBoxActivityReward)
+      .leftJoin(mhGoods, eq(mhGoods.goodsId, rewardValueAsBigint))
+      .where(and(
+        eq(mhBoxActivityReward.boxActivityId, boxActivityId),
+        eq(mhBoxActivityReward.status, STATUS_NORMAL),
+      ))
+    data.reward_list = rows.map(r => ({
+      reward_condition: r.rewardCondition,
+      reward_value: r.rewardValue,
+      max_reward_num: r.maxRewardNum,
+      goods_id: r.goodsId,
+      name: r.name ?? '',
+      cover_pic: getFullPath(r.coverPic, domain),
+      price: fenToYuan(r.price),
+      cost_price: fenToYuan(r.costPrice),
+      recovery_price: fenToYuan(r.recoveryPrice),
+      goods_type: r.goodsType,
+    }))
+    return data
+  }
+
+  if (rewardType === REWARD_TYPE_COUPON) {
+    const rows = await db
+      .select({
+        rewardCondition: mhBoxActivityReward.rewardCondition,
+        rewardValue: mhBoxActivityReward.rewardValue,
+        maxRewardNum: mhBoxActivityReward.maxRewardNum,
+        num: mhBoxActivityReward.num,
+        couponId: mhCoupon.couponId,
+        name: mhCoupon.name,
+        attrType: mhCoupon.attrType,
+        attrValue: mhCoupon.attrValue,
+        minPrice: mhCoupon.minPrice,
+      })
+      .from(mhBoxActivityReward)
+      .leftJoin(mhCoupon, eq(mhCoupon.couponId, rewardValueAsBigint))
+      .where(and(
+        eq(mhBoxActivityReward.boxActivityId, boxActivityId),
+        eq(mhBoxActivityReward.status, STATUS_NORMAL),
+      ))
+    data.reward_list = rows.map(r => ({
+      reward_condition: r.rewardCondition,
+      reward_value: r.rewardValue,
+      max_reward_num: r.maxRewardNum,
+      num: r.num,
+      coupon_id: r.couponId,
+      name: r.name ?? '',
+      attr_type: r.attrType,
+      attr_value: Number(r.attrType) === 1 ? fenToYuan(r.attrValue) : r.attrValue,
+      min_price: fenToYuan(r.minPrice),
+    }))
+    return data
+  }
+
+  if (rewardType === REWARD_TYPE_GUARANTEE) {
+    const rows = await db
+      .select({
+        rewardCondition: mhBoxActivityReward.rewardCondition,
+        rewardValue: mhBoxActivityReward.rewardValue,
+        maxRewardNum: mhBoxActivityReward.maxRewardNum,
+        coherentNum: mhBoxActivityReward.coherentNum,
+        goodsId: mhGoods.goodsId,
+        name: mhGoods.name,
+        coverPic: mhGoods.coverPic,
+        price: mhGoods.price,
+        costPrice: mhGoods.costPrice,
+        recoveryPrice: mhGoods.recoveryPrice,
+      })
+      .from(mhBoxActivityReward)
+      .leftJoin(mhGoods, eq(mhGoods.goodsId, rewardValueAsBigint))
+      .where(and(
+        eq(mhBoxActivityReward.boxActivityId, boxActivityId),
+        eq(mhBoxActivityReward.status, STATUS_NORMAL),
+      ))
+    data.reward_list = rows.map(r => ({
+      reward_condition: r.rewardCondition,
+      reward_value: r.rewardValue,
+      max_reward_num: r.maxRewardNum,
+      coherent_num: r.coherentNum,
+      goods_id: r.goodsId,
+      name: r.name ?? '',
+      cover_pic: getFullPath(r.coverPic, domain),
+      price: fenToYuan(r.price),
+      cost_price: fenToYuan(r.costPrice),
+      recovery_price: fenToYuan(r.recoveryPrice),
+    }))
+    return data
+  }
+
+  return data
+}
+
+// GET detail — 对齐 BoundlessController::detail（心愿 FAB 本批仍简化）
 export async function getBoundlessDetail(boundlessId: number, uid = 0) {
   const box = await requireReleasedBoundless(boundlessId)
   const domain = await getSourceDomainName()
@@ -193,18 +368,117 @@ export async function getBoundlessDetail(boundlessId: number, uid = 0) {
       dis_thirty_price: disThirty,
     },
     level_prize_list: Array.from(levelMap.values()),
-    box_activity_reward: {}, // 活动表未迁入时占位空对象
+    box_activity_reward: await getBoxActivityReward(boundlessId, BOX_TYPE_BOUNDLESS, domain),
   }
 }
 
-// GET progressBar — 活动表缺失时简化：不展示进度条
-export async function getBoundlessProgressBar(boundlessId: number) {
+// GET progressBar — 对齐 BoundlessController::progressBar
+export async function getBoundlessProgressBar(boundlessId: number, uid = 0) {
   await requireReleasedBoundless(boundlessId)
-  // BoxActivity 相关表尚未迁移，对齐「无绑定活动」时前端隐藏进度
+
+  // 对齐 getBoxBindActivity：取该盒最新上架绑定活动
+  const [bindActivity] = await db
+    .select({
+      boxActivityId: mhBoxActivity.boxActivityId,
+      releaseTime: mhBoxActivity.releaseTime,
+    })
+    .from(mhBoxActivity)
+    .innerJoin(mhBoxActivityBind, eq(mhBoxActivityBind.boxActivityId, mhBoxActivity.boxActivityId))
+    .where(and(
+      eq(mhBoxActivityBind.masterId, boundlessId),
+      eq(mhBoxActivity.boxType, BOX_TYPE_BOUNDLESS),
+      eq(mhBoxActivity.isRelease, IS_RELEASE_SHOW),
+      eq(mhBoxActivity.status, STATUS_NORMAL),
+      eq(mhBoxActivityBind.status, STATUS_NORMAL),
+    ))
+    .orderBy(desc(mhBoxActivity.boxActivityId))
+    .limit(1)
+
+  if (!bindActivity) throw new BoundlessError('活動未找到')
+
+  // 对齐 getRewardData：奖励行 + 活动上架校验
+  const [reward] = await db
+    .select({
+      rewardCondition: mhBoxActivityReward.rewardCondition,
+      maxRewardNum: mhBoxActivityReward.maxRewardNum,
+      coherentNum: mhBoxActivityReward.coherentNum,
+    })
+    .from(mhBoxActivityReward)
+    .innerJoin(mhBoxActivity, eq(mhBoxActivity.boxActivityId, mhBoxActivityReward.boxActivityId))
+    .where(and(
+      eq(mhBoxActivityReward.boxActivityId, bindActivity.boxActivityId),
+      eq(mhBoxActivityReward.status, STATUS_NORMAL),
+      eq(mhBoxActivity.isRelease, IS_RELEASE_SHOW),
+      eq(mhBoxActivity.status, STATUS_NORMAL),
+    ))
+    .limit(1)
+
+  if (!reward) throw new BoundlessError('活動未找到')
+
+  let progress = 0
+  let isShowProgress = 1
+
+  if (uid > 0) {
+    const [lastRec] = await db
+      .select({ sonOrderId: mhBoxActivityRecord.sonOrderId })
+      .from(mhBoxActivityRecord)
+      .where(and(
+        eq(mhBoxActivityRecord.uid, uid),
+        eq(mhBoxActivityRecord.boxActivityId, bindActivity.boxActivityId),
+        eq(mhBoxActivityRecord.masterId, boundlessId),
+      ))
+      .orderBy(desc(mhBoxActivityRecord.boxActivityRecordId))
+      .limit(1)
+    const sonOrderId = Number(lastRec?.sonOrderId ?? 0)
+    const rewardCondition = Number(reward.rewardCondition)
+    const releaseTs = bindActivity.releaseTime
+      ? toHongKongTimestamp(bindActivity.releaseTime)
+      : toHongKongTimestamp(new Date(0))
+
+    // 连续未出「保底等级以上」赏品的抽数；起点为上次保底发奖子单或活动上架后
+    const rows = await db.execute(sql`
+      SELECT count(1)::int AS progress
+      FROM mh_boundless_order
+      WHERE uid = ${uid}
+        AND boundless_id = ${boundlessId}
+        AND create_time >= ${releaseTs}::timestamptz
+        AND boundless_order_id > COALESCE((
+          SELECT bo.boundless_order_id
+          FROM mh_boundless_order AS bo
+          INNER JOIN mh_boundless_prize AS bp ON bo.boundless_prize_id = bp.boundless_prize_id
+          WHERE bo.uid = ${uid}
+            AND bo.boundless_id = ${boundlessId}
+            AND bp.level > ${rewardCondition}
+            AND bo.boundless_order_id > ${sonOrderId}
+          ORDER BY bo.boundless_order_id DESC
+          LIMIT 1
+        ), ${sonOrderId})
+    `)
+    const row = rows.rows[0] as { progress?: number | string } | undefined
+    progress = Number(row?.progress ?? 0)
+
+    const maxRewardNum = Number(reward.maxRewardNum)
+    if (maxRewardNum > 0) {
+      const todayStart = `${getHongKongDateString()}T00:00:00+08:00`
+      const [todayRow] = await db
+        .select({ cnt: count() })
+        .from(mhBoxActivityRecord)
+        .where(and(
+          eq(mhBoxActivityRecord.uid, uid),
+          eq(mhBoxActivityRecord.boxActivityId, bindActivity.boxActivityId),
+          eq(mhBoxActivityRecord.masterId, boundlessId),
+          gte(mhBoxActivityRecord.createTime, new Date(todayStart)),
+        ))
+      if (Number(todayRow?.cnt ?? 0) >= maxRewardNum) {
+        isShowProgress = 0 // 今日已达领取上限则隐藏进度条
+      }
+    }
+  }
+
   return {
-    is_show_progress: 0,
-    progress: 0,
-    coherent_num: 0,
+    is_show_progress: isShowProgress,
+    progress,
+    coherent_num: Number(reward.coherentNum ?? 0),
   }
 }
 

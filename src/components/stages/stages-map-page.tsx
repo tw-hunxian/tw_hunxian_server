@@ -216,8 +216,10 @@ function StagesMapInner() {
     router.push(`/stages/detail?${qs.toString()}`)
   }
 
+  // 对齐旧 flex-page：整页铺满；顶栏 fixed 盖在地图上，不挤占滚动高度
   const pageStyle: CSSProperties = {
-    minHeight: '100%',
+    height: '100vh',
+    overflow: 'hidden',
     backgroundImage: 'url(/static/images/stages-bg-new-new.png)',
     backgroundSize: '100% 100%',
     backgroundRepeat: 'no-repeat',
@@ -242,8 +244,8 @@ function StagesMapInner() {
 
   return (
     <div className="hx-shell" style={pageStyle}>
-      {/* 顶栏 */}
-      <div style={{ position: 'sticky', top: 0, zIndex: 9, width: '100%' }}>
+      {/* 顶栏：对齐旧 fixed left-0 top-0 z-9；有排行时领奖台叠在地图上，不进文档流 */}
+      <div style={{ position: 'fixed', left: 0, top: 0, zIndex: 9, width: '100%' }}>
         <div
           style={{
             display: 'flex',
@@ -252,6 +254,7 @@ function StagesMapInner() {
             gap: r(20),
             padding: `${r(20)} ${r(30)} ${r(10)}`,
             boxSizing: 'border-box',
+            position: 'relative',
           }}
         >
           <button
@@ -430,10 +433,10 @@ function StagesMapInner() {
         </div>
       )}
 
-      {/* 关卡链：顶留白 / 负间距 / 票条与旧版 stages/index 对齐 */}
+      {/* 关卡链：对齐旧 custom-go-top flex-1；顶留白恒为 400rpx（有无排行相同，顶栏 fixed 覆盖） */}
       <div
         ref={scrollRef}
-        style={{ height: 'calc(100vh - 120px)', overflowY: 'auto', boxSizing: 'border-box' }}
+        style={{ height: '100vh', overflowY: 'auto', boxSizing: 'border-box' }}
       >
         <div
           className={list.length > 0 ? 'hx-stages-map-list hx-stages-map-list--show' : 'hx-stages-map-list'}

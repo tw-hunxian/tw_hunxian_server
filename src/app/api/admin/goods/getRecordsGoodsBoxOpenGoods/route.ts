@@ -18,10 +18,13 @@ export async function GET(req: Request) {
   const adminId = adminIdRaw ? Number(adminIdRaw) : 0
   const numRaw = searchParams.get('num')
   const num = numRaw ? Number(numRaw) : 0
+  const extendIdRaw = searchParams.get('extend_id')
+  const extendId = extendIdRaw ? Number(extendIdRaw) : 0
 
   const result = await getRecordsGoodsBoxOpenGoods({
     goodsId,
     sourceId,
+    extendId,
     uid,
     startDate: searchParams.get('start_date') || '',
     endDate: searchParams.get('end_date') || '',

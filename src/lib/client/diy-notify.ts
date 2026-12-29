@@ -2,7 +2,7 @@ import 'server-only'
 import { eq, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import { mhDiyOrder, mhOrder, mhPointsLog, mhPrizeBag, mhUser } from '@/db/schema'
-import { getConfigValue } from '@/lib/client/boxes'
+import { getConfigValue, isThreePartyNotarizationEnabled } from '@/lib/client/boxes'
 import { DiyError, getDiyGoodsById, SOURCE_DIY } from '@/lib/client/diy'
 import {
   addUserExhibitionLightupRecords,
@@ -10,6 +10,7 @@ import {
   userStatistics,
 } from '@/lib/client/limited-side-effects'
 import { drawWithoutStock } from '@/lib/client/lottery-rand'
+import { getUserThreePartyExpenditure, parseThreePartyPrizeList } from '@/lib/client/user-expenditure'
 import { getHongKongNow } from '@/lib/common/hong-kong-time'
 import { buildRedisKey, getRedis } from '@/lib/common/redis'
 
@@ -96,9 +97,8 @@ export async function notifyDiyPaid(
     },
   ]
 
-  const threeParty = Number(await getConfigValue('three_party_notarization', '0'))
   let drawn: DiyPrizePoolItem[] = []
-  if (threeParty > 0) {
+  if (await isThreePartyNotarizationEnabled()) {
     // 对齐旧三方公证；失败则整单失败
     const [fullUser] = await tx
       .select({
@@ -111,6 +111,7 @@ export async function notifyDiyPaid(
       .from(mhUser)
       .where(eq(mhUser.uid, orderData.uid))
       .limit(1)
+    const expenditure = await getUserThreePartyExpenditure(orderData.uid)
     const res = await fetch('https://lemon-tw.mystixo.com/api/v1/diy', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -121,18 +122,18 @@ export async function notifyDiyPaid(
           avatar: user.avatar || fullUser?.avatar || '',
           vip_level: Number(fullUser?.vipLevel ?? 0),
           user_identity: Number(user.userIdentity ?? fullUser?.userIdentity ?? 0),
-          total_recharge: 0,
-          day_profit: 0,
-          total_profit: 0,
+          total_recharge: expenditure.total_recharge,
+          day_profit: expenditure.day_profit,
+          total_profit: expenditure.total_profit,
         },
         num: orderData.num,
         prize_data: prizeData,
       }),
     })
     if (!res.ok) throw new DiyError('三方請求失敗')
-    const arr = await res.json() as DiyPrizePoolItem[]
-    if (!Array.isArray(arr) || arr.length === 0) throw new DiyError('未獲得許願賞品')
-    drawn = arr
+    const arr = parseThreePartyPrizeList(await res.json(), orderData.num)
+    if (!arr) throw new DiyError('三方請求失敗')
+    drawn = arr as DiyPrizePoolItem[]
   }
   else {
     drawn = drawWithoutStock(prizeData, orderData.num)

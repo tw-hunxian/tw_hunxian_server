@@ -163,6 +163,7 @@ export function MonopolyPage() {
   const [jumpKey, setJumpKey] = useState(0) // 每步递增，强制重播跳跃 CSS
   const personIndexRef = useRef(0)
   const isLockRef = useRef(false)
+  const initReadyRef = useRef(false) // initGame 完成前禁止开局，避免 current_grid 与库 this_grid 错位
 
   const [countdownParts, setCountdownParts] = useState({
     days: 0,
@@ -328,6 +329,7 @@ export function MonopolyPage() {
   }
 
   async function handleStartGame() {
+    if (!initReadyRef.current) return // 等 init 对齐 this_grid 后再允许掷骰
     if (monopolyNum <= 0) {
       showToast('剩餘數量不足')
       return
@@ -359,6 +361,7 @@ export function MonopolyPage() {
 
   const initMonopolyGame = useCallback(async () => {
     if (!requireAuth()) return
+    initReadyRef.current = false
     const json = await authFetch<InitGame>('/api/client/monopoly/initGame', { method: 'POST' })
     if (json.code === 400004) {
       setLoginOpen(true)
@@ -371,10 +374,12 @@ export function MonopolyPage() {
     const init = json.data
     setMonopolyNum(init.monopolyNum)
     setPointsNum(init.pointsNum)
-    const idx = (init.this_grid || 1) - 1
+    // 对齐旧版：this_grid=0 → index=-1（起点 GO），勿用 ||1 抬成第 1 格
+    const idx = Number(init.this_grid) - 1
     personIndexRef.current = idx
     setPersonIndex(idx)
     if (idx > 0) setPersonShow(true)
+    initReadyRef.current = true
 
     if (init.type !== 0) {
       isLockRef.current = true

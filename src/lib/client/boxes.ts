@@ -61,6 +61,26 @@ export async function getConfigValue(name: string, defaultVal: string): Promise<
   return row.value
 }
 
+// 对齐旧 ConfigModel::getConfigValByName('three_party_notarization', 0) > 0；非数字视为关闭
+// 关键开关直读库并回写缓存，避免 Redis 残留 "1" 导致关了仍走三方
+export async function isThreePartyNotarizationEnabled(): Promise<boolean> {
+  const [row] = await db
+    .select({ value: mhConfig.value })
+    .from(mhConfig)
+    .where(eq(mhConfig.name, 'three_party_notarization'))
+    .limit(1)
+  const raw = String(row?.value ?? '0').trim()
+  const cacheKey = buildRedisKey('config:three_party_notarization')
+  try {
+    const redis = getRedis()
+    await redis.set(cacheKey, raw, 'EX', CONFIG_CACHE_TTL_SEC)
+  } catch {
+    // 缓存失败不影响开关判断
+  }
+  const n = Number(raw)
+  return Number.isFinite(n) && n > 0
+}
+
 // 1:1 迁移自 tw_backend 各玩法 Model::getAll + Service::listHandle
 export async function getPlayBoxList(play: PlayKey, params: PlayListParams) {
   const meta = PLAY_TABLE_MAP[play]

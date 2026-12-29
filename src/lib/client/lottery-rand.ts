@@ -6,11 +6,16 @@ export type LotteryWeightItem = {
 
 // 对齐 Notification::getRand：按权重递减抽一发，返回下标；全 0 返回 -1
 export function pickByProbability(proArr: number[]): number {
-  let proSum = proArr.reduce((sum, v) => sum + Number(v || 0), 0)
+  // 对齐 PHP 整型权重（库内千分位整数），避免小数/脏值拉歪分布
+  const weights = proArr.map(v => {
+    const n = Math.trunc(Number(v || 0))
+    return Number.isFinite(n) && n > 0 ? n : 0
+  })
+  let proSum = weights.reduce((sum, v) => sum + v, 0)
   if (proSum <= 0) return -1
 
-  for (let k = 0; k < proArr.length; k++) {
-    const v = Number(proArr[k] || 0)
+  for (let k = 0; k < weights.length; k++) {
+    const v = weights[k]!
     const randNum = Math.floor(Math.random() * proSum) + 1 // 对齐 mt_rand(1, proSum)
     if (randNum <= v) return k
     proSum -= v
@@ -18,9 +23,9 @@ export function pickByProbability(proArr: number[]): number {
 
   // 异常兜底：取最大权重项
   let maxIdx = 0
-  let maxVal = Number(proArr[0] || 0)
-  for (let i = 1; i < proArr.length; i++) {
-    const n = Number(proArr[i] || 0)
+  let maxVal = weights[0] ?? 0
+  for (let i = 1; i < weights.length; i++) {
+    const n = weights[i]!
     if (n > maxVal) {
       maxVal = n
       maxIdx = i

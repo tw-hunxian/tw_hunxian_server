@@ -11,7 +11,7 @@ import {
   mhPrizeBag,
   mhUser,
 } from '@/db/schema'
-import { getConfigValue } from '@/lib/client/boxes'
+import { getConfigValue, isThreePartyNotarizationEnabled } from '@/lib/client/boxes'
 import { BoundlessError } from '@/lib/client/boundless'
 import { getFullPath, getSourceDomainName } from '@/lib/client/format'
 import {
@@ -20,7 +20,9 @@ import {
   saveUserDayExpenditure,
   userStatistics,
 } from '@/lib/client/limited-side-effects'
+import { sendBoundlessBoxActivityReward } from '@/lib/client/box-activity-reward'
 import { drawWithoutStock } from '@/lib/client/lottery-rand'
+import { getUserThreePartyExpenditure, parseThreePartyPrizeList } from '@/lib/client/user-expenditure'
 import { getHongKongNow } from '@/lib/common/hong-kong-time'
 import { buildRedisKey, getRedis } from '@/lib/common/redis'
 
@@ -113,21 +115,21 @@ async function drawBoundlessPrizes(
   pool: PrizePoolItem[],
   num: number,
   user: {
+    uid: number
     code: string
     nickname: string
     avatar: string
     vipLevel: number
     userIdentity: number
-    totalRecharge: number
   },
 ): Promise<PrizePoolItem[]> {
-  const threeParty = Number(await getConfigValue('three_party_notarization', '0'))
-  if (threeParty <= 0) {
+  if (!(await isThreePartyNotarizationEnabled())) {
     const drawn = drawWithoutStock(pool, num)
     if (drawn.length !== num) throw new BoundlessError('抽獎失敗，請稍後重試')
     return drawn
   }
 
+  const expenditure = await getUserThreePartyExpenditure(user.uid)
   // 对齐 BoundlessNotification 三方公证：/api/v1/wx
   const res = await fetch('https://lemon-tw.mystixo.com/api/v1/wx', {
     method: 'POST',
@@ -139,22 +141,17 @@ async function drawBoundlessPrizes(
         avatar: user.avatar,
         vip_level: user.vipLevel,
         user_identity: user.userIdentity,
-        total_recharge: user.totalRecharge,
-        day_profit: 0,
-        total_profit: 0,
+        total_recharge: expenditure.total_recharge,
+        day_profit: expenditure.day_profit,
+        total_profit: expenditure.total_profit,
       },
       num,
       prize_data: pool,
     }),
   })
   if (!res.ok) throw new BoundlessError('三方請求失敗')
-  const json = await res.json() as unknown
-  const arr = Array.isArray(json)
-    ? json
-    : (json && typeof json === 'object' && Array.isArray((json as { data?: unknown }).data)
-        ? (json as { data: unknown[] }).data
-        : null)
-  if (!arr || arr.length !== num) throw new BoundlessError('三方請求失敗')
+  const arr = parseThreePartyPrizeList(await res.json(), num)
+  if (!arr) throw new BoundlessError('三方請求失敗')
   return arr.map((item) => {
     const p = item as Partial<PrizePoolItem>
     return {
@@ -170,7 +167,7 @@ async function drawBoundlessPrizes(
   })
 }
 
-// 对齐 BoundlessNotification::notify（跳过 BoxActivity 发奖；心愿点亮依赖既有 helper）
+// 对齐 BoundlessNotification::notify（含 BoxActivity 发奖；心愿点亮依赖既有 helper）
 export async function notifyBoundlessPaid(
   tx: Tx,
   orderId: number,
@@ -212,7 +209,7 @@ export async function notifyBoundlessPaid(
       goods_name: mhGoods.name,
     })
     .from(mhBoundlessPrize)
-    .leftJoin(mhGoods, eq(mhGoods.goodsId, mhBoundlessPrize.goodsId))
+    .innerJoin(mhGoods, eq(mhGoods.goodsId, mhBoundlessPrize.goodsId)) // 对齐旧 getBoundlessPrizeAll join
     .where(and(
       eq(mhBoundlessPrize.boundlessId, orderData.masterId),
       eq(mhBoundlessPrize.status, 0),
@@ -223,7 +220,7 @@ export async function notifyBoundlessPaid(
     prize_id: Number(p.prize_id),
     goods_id: Number(p.goods_id),
     level: Number(p.level),
-    probability: Number(p.probability),
+    probability: Math.trunc(Number(p.probability ?? 0)), // 千分位整数，对齐旧库权重
     price: Number(p.price ?? 0),
     cost_price: Number(p.cost_price ?? 0),
     recovery_price: Number(p.recovery_price ?? 0),
@@ -233,12 +230,12 @@ export async function notifyBoundlessPaid(
 
   let number = await generateNumber(orderData.masterId, orderData.num)
   const drawn = await drawBoundlessPrizes(pool, orderData.num, {
+    uid: orderData.uid,
     code: user.code || fullUser?.code || '',
     nickname: user.nickname || fullUser?.nickname || '',
     avatar: user.avatar || fullUser?.avatar || '',
     vipLevel: Number(fullUser?.vipLevel ?? 0),
     userIdentity: Number(user.userIdentity ?? fullUser?.userIdentity ?? 0),
-    totalRecharge: 0, // mh_user 未迁 total_recharge 时占位 0
   })
 
   const now = getHongKongNow()
@@ -304,9 +301,27 @@ export async function notifyBoundlessPaid(
 
   if (boundlessOrderRows.length === 0) throw new BoundlessError('產品庫存不足')
 
-  await tx.insert(mhBoundlessOrder).values(boundlessOrderRows)
+  const insertedOrders = await tx
+    .insert(mhBoundlessOrder)
+    .values(boundlessOrderRows)
+    .returning({ boundlessOrderId: mhBoundlessOrder.boundlessOrderId })
+  if (insertedOrders.length !== boundlessOrderRows.length) throw new BoundlessError('產品庫存不足')
   await tx.insert(mhPrizeBag).values(bagRows)
-  // BoxActivityService::sendBoxActivityReward 活动表未迁入，跳过
+
+  const siftData = drawn.map((prize, i) => ({
+    uid: orderData.uid,
+    order_id: orderData.orderId,
+    son_order_id: insertedOrders[i]!.boundlessOrderId,
+    boundless_id: orderData.masterId,
+    goods_id: prize.goods_id,
+    level: prize.level,
+    recovery_price: prize.recovery_price,
+  }))
+  await sendBoundlessBoxActivityReward(tx, orderData.uid, {
+    orderId: orderData.orderId,
+    masterId: orderData.masterId,
+    num: orderData.num,
+  }, siftData)
 
   if (orderData.integral > 0 || orderData.boxCoin > 0) {
     const vipIntegralRatio = Number(await getConfigValue('vip_integral_ratio', '0'))

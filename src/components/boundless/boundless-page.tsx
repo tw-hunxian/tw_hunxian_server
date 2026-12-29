@@ -72,6 +72,13 @@ type BoundlessPrizeCardData = KingPrizeCardData & {
   boundless_prize_id?: number
 }
 
+type BoundlessActivityReward = {
+  box_activity_id?: number
+  reward_type?: number
+  coin_type?: number
+  reward_list?: Array<{ cover_pic?: string, name?: string }>
+}
+
 type BoundlessDetail = {
   box: {
     boundless_id: number
@@ -96,6 +103,13 @@ type BoundlessDetail = {
     probability: number
     prize_list: BoundlessPrizeCardData[]
   }>
+  box_activity_reward?: BoundlessActivityReward | Record<string, never>
+}
+
+type ThresholdProgress = {
+  progress: number
+  coherent_num: number
+  is_show_progress: number
 }
 
 type PrizeGroupItem = KingRecordCardData & {
@@ -136,6 +150,12 @@ function BoundlessPageInner() {
   const [loginOpen, setLoginOpen] = useState(false)
   const [tab, setTab] = useState(0)
   const [swiperIndex, setSwiperIndex] = useState(0)
+  const [threshold, setThreshold] = useState<ThresholdProgress>({
+    progress: 0,
+    coherent_num: 0,
+    is_show_progress: 0,
+  })
+  const [thresholdPrizeIndex, setThresholdPrizeIndex] = useState(0)
 
   const [groupList, setGroupList] = useState<PrizeGroupItem[]>([])
   const [groupIndex, setGroupIndex] = useState(0)
@@ -178,6 +198,41 @@ function BoundlessPageInner() {
     return [...list].sort(() => Math.random() - 0.5)
   }, [detail])
 
+  const isThreshold = Boolean(
+    detail?.box_activity_reward
+      && 'reward_type' in detail.box_activity_reward
+      && Number(detail.box_activity_reward.reward_type) === 5,
+  )
+
+  const thresholdPrizes = useMemo(() => {
+    if (!isThreshold || !detail?.box_activity_reward || !('reward_list' in detail.box_activity_reward)) {
+      return []
+    }
+    return detail.box_activity_reward.reward_list ?? []
+  }, [detail, isThreshold])
+
+  const progressStage = useMemo(() => {
+    if (threshold.coherent_num <= 0) return '0%'
+    if (threshold.progress > threshold.coherent_num) return '100%'
+    return `${(threshold.progress / threshold.coherent_num) * 100}%`
+  }, [threshold])
+
+  const loadThresholdProgress = useCallback(async () => {
+    const res = await fetchApi<ThresholdProgress>(
+      `/api/client/boundless/progressBar?boundless_id=${boundlessId}`,
+      true,
+    )
+    if (!res.ok || !res.data) {
+      setThreshold({ progress: 0, coherent_num: 0, is_show_progress: 0 })
+      return
+    }
+    setThreshold({
+      progress: Number(res.data.progress ?? 0),
+      coherent_num: Number(res.data.coherent_num ?? 0),
+      is_show_progress: Number(res.data.is_show_progress ?? 0),
+    })
+  }, [boundlessId])
+
   const loadDetail = useCallback(async () => {
     if (boundlessId < 1) {
       setErrorMsg('參數錯誤')
@@ -192,7 +247,14 @@ function BoundlessPageInner() {
     }
     setDetail(res.data)
     setLoading(false)
-  }, [boundlessId])
+    const reward = res.data.box_activity_reward
+    // 保底活动才拉进度条
+    if (reward && 'reward_type' in reward && Number(reward.reward_type) === 5) {
+      void loadThresholdProgress()
+    } else {
+      setThreshold({ progress: 0, coherent_num: 0, is_show_progress: 0 })
+    }
+  }, [boundlessId, loadThresholdProgress])
 
   const loadGroups = useCallback(async () => {
     const res = await fetchApi<PrizeGroupItem[]>(`/api/client/boundless/getPrizeGroupList?boundless_id=${boundlessId}`)
@@ -263,6 +325,14 @@ function BoundlessPageInner() {
     }, 4000)
     return () => window.clearInterval(timer)
   }, [swiperList.length])
+
+  useEffect(() => {
+    if (thresholdPrizes.length <= 1) return
+    const timer = window.setInterval(() => {
+      setThresholdPrizeIndex(i => (i + 1) % thresholdPrizes.length)
+    }, 5000)
+    return () => window.clearInterval(timer)
+  }, [thresholdPrizes.length])
 
   async function handleRecordTab() {
     setTab(1)
@@ -450,6 +520,113 @@ function BoundlessPageInner() {
             />
           </div>
         </div>
+
+        {/* 保底模式进度条：对齐旧 boundless index thresholdActivity */}
+        {isThreshold && threshold.is_show_progress === 1 && (
+          <div
+            style={{
+              position: 'relative',
+              margin: `${r(30)} ${r(30)} ${r(50)}`,
+              height: r(26),
+              borderRadius: 999,
+              background: '#EADDBF',
+              border: '4px solid #000',
+              boxSizing: 'border-box',
+            }}
+          >
+            <style>{`
+              @keyframes hx-boundless-progress-move {
+                0% { background-position: 0 0; }
+                100% { background-position: 20px 0; }
+              }
+            `}</style>
+            <div
+              style={{
+                position: 'relative',
+                height: '100%',
+                width: progressStage,
+                borderRadius: 999,
+                overflow: 'hidden',
+                transition: 'width 0.3s',
+                background: 'repeating-linear-gradient(110deg, #cc84fd 0px, #cc84fd 10px, #f2dfff 10px, #f2dfff 18px)',
+                backgroundSize: '20px 100%',
+                animation: 'hx-boundless-progress-move 2s linear infinite',
+              }}
+            >
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  borderRadius: 10,
+                  background: 'linear-gradient(to bottom, rgba(255,255,255,0.5), transparent, rgba(255,255,255,0.5))',
+                }}
+              />
+            </div>
+            <div style={{ position: 'absolute', left: 0, top: 0, height: '100%', width: `calc(100% - ${r(116)})` }}>
+              <div
+                style={{
+                  position: 'absolute',
+                  top: '50%',
+                  zIndex: 1,
+                  width: r(116),
+                  height: r(116),
+                  boxSizing: 'border-box',
+                  transform: 'translateY(-50%)',
+                  left: progressStage,
+                  transition: 'left 0.3s',
+                }}
+              >
+                <img
+                  src="/static/images/activity-goods-bg.png"
+                  alt=""
+                  style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
+                />
+                <div style={{ position: 'relative', width: '100%', height: '100%', padding: r(10), boxSizing: 'border-box' }}>
+                  {thresholdPrizes.length > 0 && (
+                    <div style={{ position: 'relative', width: '100%', paddingBottom: '100%' }}>
+                      {thresholdPrizes.map((item, idx) => (
+                        <img
+                          key={`${item.cover_pic ?? ''}-${idx}`}
+                          src={item.cover_pic || ''}
+                          alt={item.name || '保底賞品'}
+                          style={{
+                            position: 'absolute',
+                            inset: 0,
+                            width: '100%',
+                            height: '100%',
+                            borderRadius: '50%',
+                            objectFit: 'cover',
+                            opacity: idx === thresholdPrizeIndex % thresholdPrizes.length ? 1 : 0,
+                            transition: 'opacity 0.3s',
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div
+                  style={{
+                    position: 'absolute',
+                    bottom: '105%',
+                    left: '50%',
+                    width: r(100),
+                    marginLeft: r(-50),
+                    padding: `${r(8)} 0 ${r(14)}`,
+                    textAlign: 'center',
+                    fontSize: r(20),
+                    fontWeight: 600,
+                    color: '#000',
+                    backgroundImage: 'url(/static/images/diy-tips-bg.png)',
+                    backgroundSize: '100% 100%',
+                    backgroundRepeat: 'no-repeat',
+                  }}
+                >
+                  {threshold.progress}/{threshold.coherent_num}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div style={{ boxSizing: 'border-box', width: '100%', padding: `0 ${r(24)} ${r(24)}` }}>
           <div style={{ position: 'relative', zIndex: 0, height: r(155), marginBottom: r(-52) }}>

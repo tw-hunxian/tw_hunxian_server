@@ -387,7 +387,7 @@ async function sendWishCoinReward(
     wishExhibitionBindId: args.wishExhibitionBindId,
     masterId: args.masterId,
     rewardType: args.coinKind,
-    rewardValue: amount,
+    rewardValue: String(amount), // 库列 varchar 对齐旧 MySQL
     num: args.num,
     rewardCoinType: args.rewardCoinType,
     createTime: args.now,
@@ -450,7 +450,7 @@ async function sendWishRewards(
       }
       await tx.insert(mhUserWishExhibitionRewardReceiveRecords).values({
         uid, wishExhibitionId, wishExhibitionBindId, masterId,
-        rewardType, rewardValue, num, rewardCoinType,
+        rewardType, rewardValue: String(rewardValue), num, rewardCoinType,
         customData: JSON.stringify(customData), createTime: now,
       })
       await setUserProfit(tx, uid, Number(goods.costPrice) * num)
@@ -476,7 +476,7 @@ async function sendWishRewards(
       }
       await tx.insert(mhUserWishExhibitionRewardReceiveRecords).values({
         uid, wishExhibitionId, wishExhibitionBindId, masterId,
-        rewardType, rewardValue, num, createTime: now,
+        rewardType, rewardValue: String(rewardValue), num, createTime: now,
       })
     } else if (rewardType === 3 || rewardType === 4 || rewardType === 5) {
       // 旧版币类奖励按 reward_value 发放一次（不乘 num）

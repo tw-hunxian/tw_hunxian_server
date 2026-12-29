@@ -16,7 +16,7 @@ import {
   mhPrizeBag,
   mhUser,
 } from '@/db/schema'
-import { getConfigValue } from '@/lib/client/boxes'
+import { getConfigValue, isThreePartyNotarizationEnabled } from '@/lib/client/boxes'
 import { ceilToFenOrYuan, fenToYuan, getFullPath, getSourceDomainName } from '@/lib/client/format'
 import { KingError } from '@/lib/client/king'
 import {
@@ -26,6 +26,7 @@ import {
   userStatistics,
 } from '@/lib/client/limited-side-effects'
 import { drawWithoutStock } from '@/lib/client/lottery-rand'
+import { getUserThreePartyExpenditure, parseThreePartyPrizeList } from '@/lib/client/user-expenditure'
 import { getHongKongNow } from '@/lib/common/hong-kong-time'
 import { buildRedisKey, getRedis } from '@/lib/common/redis'
 
@@ -351,15 +352,15 @@ async function publishHighLevelPrize(args: {
 async function drawKingPrizes(
   pool: PrizePoolItem[],
   num: number,
-  user: { code: string, nickname: string, avatar: string, vipLevel: number, userIdentity: number },
+  user: { uid: number, code: string, nickname: string, avatar: string, vipLevel: number, userIdentity: number },
 ): Promise<PrizePoolItem[]> {
-  const threeParty = Number(await getConfigValue('three_party_notarization', '0'))
-  if (threeParty <= 0) {
+  if (!(await isThreePartyNotarizationEnabled())) {
     const drawn = drawWithoutStock(pool, num)
     if (drawn.length !== num) throw new KingError('抽獎失敗，請稍後重試')
     return drawn
   }
 
+  const expenditure = await getUserThreePartyExpenditure(user.uid)
   // 对齐旧 KingNotification 三方公证抽奖
   const res = await fetch('https://lemon-tw.mystixo.com/api/v1/mw', {
     method: 'POST',
@@ -371,22 +372,17 @@ async function drawKingPrizes(
         avatar: user.avatar,
         vip_level: user.vipLevel,
         user_identity: user.userIdentity,
-        total_recharge: 0,
-        day_profit: 0,
-        total_profit: 0,
+        total_recharge: expenditure.total_recharge,
+        day_profit: expenditure.day_profit,
+        total_profit: expenditure.total_profit,
       },
       num,
       prize_data: pool,
     }),
   })
   if (!res.ok) throw new KingError('三方請求失敗')
-  const json = await res.json() as unknown
-  const arr = Array.isArray(json)
-    ? json
-    : (json && typeof json === 'object' && Array.isArray((json as { data?: unknown }).data)
-        ? (json as { data: unknown[] }).data
-        : null)
-  if (!arr || arr.length !== num) throw new KingError('三方請求失敗')
+  const arr = parseThreePartyPrizeList(await res.json(), num)
+  if (!arr) throw new KingError('三方請求失敗')
   return arr.map((item) => {
     const p = item as Partial<PrizePoolItem>
     return {
@@ -446,7 +442,7 @@ export async function notifyKingPaid(
       goods_name: mhGoods.name,
     })
     .from(mhKingPrize)
-    .leftJoin(mhGoods, eq(mhGoods.goodsId, mhKingPrize.goodsId))
+    .innerJoin(mhGoods, eq(mhGoods.goodsId, mhKingPrize.goodsId))
     .where(and(
       eq(mhKingPrize.kingId, orderData.masterId),
       eq(mhKingPrize.status, 0),
@@ -468,6 +464,7 @@ export async function notifyKingPaid(
 
   let number = await generateNumber(orderData.masterId, orderData.num)
   const drawn = await drawKingPrizes(pool, orderData.num, {
+    uid: orderData.uid,
     code: user.code || fullUser?.code || '',
     nickname: user.nickname || fullUser?.nickname || '',
     avatar: user.avatar || fullUser?.avatar || '',

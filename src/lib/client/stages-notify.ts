@@ -14,7 +14,8 @@ import {
   mhStagesTicketLog,
   mhUser,
 } from '@/db/schema'
-import { getConfigValue } from '@/lib/client/boxes'
+import { getConfigValue, isThreePartyNotarizationEnabled } from '@/lib/client/boxes'
+import { sendStagesBoxActivityReward } from '@/lib/client/box-activity-reward'
 import {
   addUserExhibitionLightupRecords,
   publishLimitedNotifySideEffects,
@@ -22,6 +23,7 @@ import {
   userStatistics,
 } from '@/lib/client/limited-side-effects'
 import { drawWithoutStock } from '@/lib/client/lottery-rand'
+import { getUserThreePartyExpenditure, parseThreePartyPrizeList } from '@/lib/client/user-expenditure'
 import { StagesError } from '@/lib/client/stages'
 import { getFullPath, getSourceDomainName } from '@/lib/client/format'
 import { getHongKongNow } from '@/lib/common/hong-kong-time'
@@ -129,21 +131,21 @@ async function drawStagesPrizes(
   pool: PrizePoolItem[],
   num: number,
   user: {
+    uid: number
     code: string
     nickname: string
     avatar: string
     vipLevel: number
     userIdentity: number
-    totalRecharge: number
   },
 ): Promise<PrizePoolItem[]> {
-  const threeParty = Number(await getConfigValue('three_party_notarization', '0'))
-  if (threeParty <= 0) {
+  if (!(await isThreePartyNotarizationEnabled())) {
     const drawn = drawWithoutStock(pool, num)
     if (drawn.length !== num) throw new StagesError('抽獎失敗，請稍後重試')
     return drawn
   }
 
+  const expenditure = await getUserThreePartyExpenditure(user.uid)
   const res = await fetch('https://lemon-tw.mystixo.com/api/v1/cg', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -154,22 +156,17 @@ async function drawStagesPrizes(
         avatar: user.avatar,
         vip_level: user.vipLevel,
         user_identity: user.userIdentity,
-        total_recharge: user.totalRecharge,
-        day_profit: 0,
-        total_profit: 0,
+        total_recharge: expenditure.total_recharge,
+        day_profit: expenditure.day_profit,
+        total_profit: expenditure.total_profit,
       },
       num,
       prize_data: pool,
     }),
   })
   if (!res.ok) throw new StagesError('三方請求失敗')
-  const json = await res.json() as unknown
-  const arr = Array.isArray(json)
-    ? json
-    : (json && typeof json === 'object' && Array.isArray((json as { data?: unknown }).data)
-        ? (json as { data: unknown[] }).data
-        : null)
-  if (!arr || arr.length !== num) throw new StagesError('三方請求失敗')
+  const arr = parseThreePartyPrizeList(await res.json(), num)
+  if (!arr) throw new StagesError('三方請求失敗')
   return arr.map((item) => {
     const p = item as Partial<PrizePoolItem>
     return {
@@ -186,7 +183,7 @@ async function drawStagesPrizes(
   })
 }
 
-// 对齐 StagesNotification::notify（跳过 BoxActivity / WishExhibition / FinishRecord）
+// 对齐 StagesNotification::notify（含最终关 BoxActivity；WishExhibition / FinishRecord 仍跳过）
 export async function notifyStagesPaid(
   tx: Tx,
   orderId: number,
@@ -237,7 +234,7 @@ export async function notifyStagesPaid(
       goods_name: mhGoods.name,
     })
     .from(mhStagesBarrierPrize)
-    .leftJoin(mhGoods, eq(mhGoods.goodsId, mhStagesBarrierPrize.goodsId))
+    .innerJoin(mhGoods, eq(mhGoods.goodsId, mhStagesBarrierPrize.goodsId))
     .where(and(
       eq(mhStagesBarrierPrize.stagesBarrierId, orderData.sonId),
       eq(mhStagesBarrierPrize.status, 0),
@@ -260,12 +257,12 @@ export async function notifyStagesPaid(
   let number = await generateBarrierNumber(orderData.sonId, orderData.num)
   let stagesTotalNumber = await generateStagesTotalNumber(orderData.masterId, orderData.num)
   const drawn = await drawStagesPrizes(pool, orderData.num, {
+    uid: orderData.uid,
     code: user.code || fullUser?.code || '',
     nickname: user.nickname || fullUser?.nickname || '',
     avatar: user.avatar || fullUser?.avatar || '',
     vipLevel: Number(fullUser?.vipLevel ?? 0),
     userIdentity: Number(user.userIdentity ?? fullUser?.userIdentity ?? 0),
-    totalRecharge: 0,
   })
 
   const now = getHongKongNow()
@@ -344,7 +341,11 @@ export async function notifyStagesPaid(
 
   if (stagesOrderRows.length === 0) throw new StagesError('產品庫存不足')
 
-  await tx.insert(mhStagesOrder).values(stagesOrderRows)
+  const insertedOrders = await tx
+    .insert(mhStagesOrder)
+    .values(stagesOrderRows)
+    .returning({ stagesOrderId: mhStagesOrder.stagesOrderId })
+  if (insertedOrders.length !== stagesOrderRows.length) throw new StagesError('產品庫存不足')
   await tx.insert(mhPrizeBag).values(bagRows)
 
   // 抽中通关赏：给下一关加票
@@ -418,8 +419,26 @@ export async function notifyStagesPaid(
     }
   }
 
-  // 最终关：活动奖励 / 通关记录 / 心愿点亮本批跳过
-  void maxBarrierNum
+  // 最终关才发盲盒活动奖；通关记录 / 心愿点亮本批仍跳过
+  if (maxBarrierNum === barrierNum) {
+    const siftData = drawn.map((prize, i) => ({
+      uid: orderData.uid,
+      order_id: orderData.orderId,
+      son_order_id: insertedOrders[i]!.stagesOrderId,
+      stages_id: orderData.masterId,
+      stages_barrier_id: orderData.sonId,
+      barrier_num: barrierNum,
+      recovery_price: prize.recovery_price,
+    }))
+    try {
+      await sendStagesBoxActivityReward(tx, orderData.uid, {
+        orderId: orderData.orderId,
+        masterId: orderData.masterId,
+      }, siftData)
+    } catch {
+      throw new StagesError('活動獎勵發放失敗')
+    }
+  }
 
   if (orderData.integral > 0 || orderData.boxCoin > 0) {
     const vipIntegralRatio = Number(await getConfigValue('vip_integral_ratio', '0'))

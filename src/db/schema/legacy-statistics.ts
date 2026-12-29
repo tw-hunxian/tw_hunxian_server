@@ -37,13 +37,19 @@ export const mhMilkSubsidyRewardReceiveRecords = pgTable('mh_milk_subsidy_reward
 
 export const mhSeasonReward = pgTable('mh_season_reward', {
   seasonRewardId: bigint('season_reward_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_season_reward_season_reward_id_seq'::regclass)`),
+  seasonId: bigint('season_id', { mode: 'number' }).notNull().default(0),
+  minPrice: integer('min_price').notNull().default(0), // 消费门槛，分
   integral: bigint('integral', { mode: 'number' }).notNull().default(0), // 分
   boxCoin: bigint('box_coin', { mode: 'number' }).notNull().default(0), // 分
-  status: smallint('status').notNull().default(0),
+  couponData: text('coupon_data').notNull().default(''), // JSON [{coupon_id,num}]
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
 })
 
 export const mhSeasonRewardReceiveRecord = pgTable('mh_season_reward_receive_record', {
   seasonRewardReceiveId: bigint('season_reward_receive_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_season_reward_receive_record_season_reward_receive_id_seq'::regclass)`),
+  seasonId: bigint('season_id', { mode: 'number' }).notNull().default(0),
   seasonRewardId: bigint('season_reward_id', { mode: 'number' }).notNull().default(0),
   uid: bigint('uid', { mode: 'number' }).notNull().default(0),
   createTime: timestamp('create_time', { withTimezone: true }),

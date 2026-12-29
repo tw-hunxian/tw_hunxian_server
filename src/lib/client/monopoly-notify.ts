@@ -10,7 +10,8 @@ import {
   mhPrizeBag,
   mhUser,
 } from '@/db/schema'
-import { getConfigValue } from '@/lib/client/boxes'
+import { isThreePartyNotarizationEnabled } from '@/lib/client/boxes'
+import { sendBoundlessBoxActivityReward } from '@/lib/client/box-activity-reward'
 import { getFullPath, getSourceDomainName } from '@/lib/client/format'
 import {
   addUserExhibitionLightupRecords,
@@ -18,6 +19,7 @@ import {
   userStatistics,
 } from '@/lib/client/limited-side-effects'
 import { drawWithoutStock } from '@/lib/client/lottery-rand'
+import { getUserThreePartyExpenditure, parseThreePartyPrizeList } from '@/lib/client/user-expenditure'
 import { getHongKongNow } from '@/lib/common/hong-kong-time'
 import { buildRedisKey, getRedis } from '@/lib/common/redis'
 
@@ -115,6 +117,7 @@ async function drawPrizes(
   pool: PrizePoolItem[],
   num: number,
   user: {
+    uid: number
     code: string
     nickname: string
     avatar: string
@@ -122,12 +125,12 @@ async function drawPrizes(
     userIdentity: number
   },
 ): Promise<PrizePoolItem[]> {
-  const threeParty = Number(await getConfigValue('three_party_notarization', '0'))
-  if (threeParty <= 0) {
+  if (!(await isThreePartyNotarizationEnabled())) {
     const drawn = drawWithoutStock(pool, num)
     if (drawn.length !== num) throw new MonopolyNotifyError('抽獎失敗，請稍後重試')
     return drawn
   }
+  const expenditure = await getUserThreePartyExpenditure(user.uid)
   const res = await fetch('https://lemon-tw.mystixo.com/api/v1/wx', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -138,22 +141,17 @@ async function drawPrizes(
         avatar: user.avatar,
         vip_level: user.vipLevel,
         user_identity: user.userIdentity,
-        total_recharge: 0,
-        day_profit: 0,
-        total_profit: 0,
+        total_recharge: expenditure.total_recharge,
+        day_profit: expenditure.day_profit,
+        total_profit: expenditure.total_profit,
       },
       num,
       prize_data: pool,
     }),
   })
   if (!res.ok) throw new MonopolyNotifyError('三方請求失敗')
-  const json = await res.json() as unknown
-  const arr = Array.isArray(json)
-    ? json
-    : (json && typeof json === 'object' && Array.isArray((json as { data?: unknown }).data)
-        ? (json as { data: unknown[] }).data
-        : null)
-  if (!arr || arr.length !== num) throw new MonopolyNotifyError('三方請求失敗')
+  const arr = parseThreePartyPrizeList(await res.json(), num)
+  if (!arr) throw new MonopolyNotifyError('三方請求失敗')
   return arr.map((item) => {
     const p = item as Partial<PrizePoolItem>
     return {
@@ -169,7 +167,7 @@ async function drawPrizes(
   })
 }
 
-// 对齐 MonopolyNotification::notify（赏袋 SOURCE_GAME；跳过 BoxActivity）
+// 对齐 MonopolyNotification::notify（赏袋 SOURCE_GAME；含 BoxActivity 无限赏活动）
 export async function notifyMonopolyBoundlessPaid(
   tx: Tx,
   orderId: number,
@@ -204,7 +202,7 @@ export async function notifyMonopolyBoundlessPaid(
       goods_name: mhGoods.name,
     })
     .from(mhBoundlessPrize)
-    .leftJoin(mhGoods, eq(mhGoods.goodsId, mhBoundlessPrize.goodsId))
+    .innerJoin(mhGoods, eq(mhGoods.goodsId, mhBoundlessPrize.goodsId))
     .where(and(
       eq(mhBoundlessPrize.boundlessId, orderData.masterId),
       eq(mhBoundlessPrize.status, 0),
@@ -225,6 +223,7 @@ export async function notifyMonopolyBoundlessPaid(
 
   let number = await generateNumber(orderData.masterId, orderData.num)
   const drawn = await drawPrizes(pool, orderData.num, {
+    uid: orderData.uid,
     code: user.code || fullUser?.code || '',
     nickname: user.nickname || fullUser?.nickname || '',
     avatar: user.avatar || fullUser?.avatar || '',
@@ -287,8 +286,31 @@ export async function notifyMonopolyBoundlessPaid(
 
   if (boundlessOrderRows.length === 0) throw new MonopolyNotifyError('產品庫存不足')
 
-  await tx.insert(mhBoundlessOrder).values(boundlessOrderRows)
+  const insertedOrders = await tx
+    .insert(mhBoundlessOrder)
+    .values(boundlessOrderRows)
+    .returning({ boundlessOrderId: mhBoundlessOrder.boundlessOrderId })
+  if (insertedOrders.length !== boundlessOrderRows.length) throw new MonopolyNotifyError('產品庫存不足')
   await tx.insert(mhPrizeBag).values(bagRows)
+
+  const siftData = drawn.map((prize, i) => ({
+    uid: orderData.uid,
+    order_id: orderData.orderId,
+    son_order_id: insertedOrders[i]!.boundlessOrderId,
+    boundless_id: orderData.masterId,
+    goods_id: prize.goods_id,
+    level: prize.level,
+    recovery_price: prize.recovery_price,
+  }))
+  try {
+    await sendBoundlessBoxActivityReward(tx, orderData.uid, {
+      orderId: orderData.orderId,
+      masterId: orderData.masterId,
+      num: orderData.num,
+    }, siftData)
+  } catch {
+    throw new MonopolyNotifyError('活動獎勵發放失敗')
+  }
 
   const redis = getRedis()
   await redis.set(buildRedisKey(`boundless:isplaying:${orderData.masterId}`), '1', 'EX', IS_PLAYING_TIMEOUT)

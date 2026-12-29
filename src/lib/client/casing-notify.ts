@@ -9,7 +9,7 @@ import {
   mhPrizeBag,
   mhUser,
 } from '@/db/schema'
-import { getConfigValue } from '@/lib/client/boxes'
+import { getConfigValue, isThreePartyNotarizationEnabled } from '@/lib/client/boxes'
 import { CasingError } from '@/lib/client/casing'
 import { getFullPath, getSourceDomainName } from '@/lib/client/format'
 import {
@@ -19,6 +19,7 @@ import {
   userStatistics,
 } from '@/lib/client/limited-side-effects'
 import { drawWithoutStock, pickByProbability } from '@/lib/client/lottery-rand'
+import { getUserThreePartyExpenditure, parseThreePartyPrizeList } from '@/lib/client/user-expenditure'
 import { getHongKongNow } from '@/lib/common/hong-kong-time'
 import { buildRedisKey, getRedis } from '@/lib/common/redis'
 
@@ -228,16 +229,16 @@ async function drawCasingPrizes(
     avatar: string
     vipLevel: number
     userIdentity: number
-    totalRecharge: number
+    uid: number
   },
 ): Promise<DrawnChild[]> {
-  const threeParty = Number(await getConfigValue('three_party_notarization', '0'))
-  if (threeParty <= 0) {
+  if (!(await isThreePartyNotarizationEnabled())) {
     const drawn = prizeLoop(num, prizeData)
     if (drawn.length !== num) throw new CasingError('抽獎失敗，請稍後重試')
     return drawn
   }
 
+  const expenditure = await getUserThreePartyExpenditure(user.uid)
   // 对齐 CasingNotification 三方公证：/api/v1/hzh
   const res = await fetch('https://lemon-tw.mystixo.com/api/v1/hzh', {
     method: 'POST',
@@ -249,22 +250,17 @@ async function drawCasingPrizes(
         avatar: user.avatar,
         vip_level: user.vipLevel,
         user_identity: user.userIdentity,
-        total_recharge: user.totalRecharge,
-        day_profit: 0,
-        total_profit: 0,
+        total_recharge: expenditure.total_recharge,
+        day_profit: expenditure.day_profit,
+        total_profit: expenditure.total_profit,
       },
       num,
       prize_data: prizeData,
     }),
   })
   if (!res.ok) throw new CasingError('三方請求失敗')
-  const json = await res.json() as unknown
-  const arr = Array.isArray(json)
-    ? json
-    : (json && typeof json === 'object' && Array.isArray((json as { data?: unknown }).data)
-        ? (json as { data: unknown[] }).data
-        : null)
-  if (!arr || arr.length !== num) throw new CasingError('三方請求失敗')
+  const arr = parseThreePartyPrizeList(await res.json(), num)
+  if (!arr) throw new CasingError('三方請求失敗')
   return arr.map((item) => {
     const p = item as Partial<DrawnChild>
     return {
@@ -318,12 +314,12 @@ export async function notifyCasingPaid(
 
   let number = await generateNumber(orderData.masterId, orderData.num)
   const drawn = await drawCasingPrizes(prizeData, orderData.num, {
+    uid: orderData.uid,
     code: user.code || fullUser?.code || '',
     nickname: user.nickname || fullUser?.nickname || '',
     avatar: user.avatar || fullUser?.avatar || '',
     vipLevel: Number(fullUser?.vipLevel ?? 0),
     userIdentity: Number(user.userIdentity ?? fullUser?.userIdentity ?? 0),
-    totalRecharge: 0, // mh_user 未迁 total_recharge 时占位 0
   })
 
   const now = getHongKongNow()

@@ -61,8 +61,8 @@ export function getWhiteAdminPhone(): string {
   return process.env.WHITE_ADMIN_PHONE?.trim() || ''
 }
 
-/** 大富翁格子数（登录回包字段，可选） */
+/** 大富翁格子数（登录回包字段；未配时默认 20，对齐旧 MONOPOLY_GRID_NUM） */
 export function getMonopolyGridNum(): number {
-  const n = Number(process.env.MONOPOLY_GRID_NUM || 0)
-  return Number.isFinite(n) ? n : 0
+  const n = Number(process.env.MONOPOLY_GRID_NUM || 20)
+  return Number.isFinite(n) && n > 0 ? n : 20
 }

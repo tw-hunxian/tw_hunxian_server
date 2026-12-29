@@ -69,6 +69,7 @@ export const mhUser = pgTable('mh_user', {
   boxCoin: bigint('box_coin', { mode: 'number' }).notNull().default(0), // 盲盒币，单位分
   gameCoin: bigint('game_coin', { mode: 'number' }).notNull().default(0), // 游戏币，单位分
   soulCoins: bigint('soul_coins', { mode: 'number' }).notNull().default(0), // 灵魂币，单位分
+  totalRecharge: bigint('total_recharge', { mode: 'number' }).notNull().default(0), // 累计充值，分；三方公证画像用
   userIdentity: smallint('user_identity').notNull().default(0),
   lastLoginIp: varchar('last_login_ip', { length: 64 }).notNull().default(''),
   ipAttribution: varchar('ip_attribution', { length: 64 }).notNull().default(''),
@@ -141,6 +142,7 @@ export const mhRoll = pgTable('mh_roll', {
   weigh: integer('weigh').notNull().default(0),
   openTime: timestamp('open_time', { withTimezone: true }), // 开奖时间
   prizeReturn: smallint('prize_return').notNull().default(0), // 1全部发放 2全部退回
+  adminId: bigint('admin_id', { mode: 'number' }).notNull().default(0), // 后台操作人
   status: smallint('status').notNull().default(0), // 0正常 1删除
   createTime: timestamp('create_time', { withTimezone: true }),
   updateTime: timestamp('update_time', { withTimezone: true }),
@@ -151,8 +153,11 @@ export const mhRollPrize = pgTable('mh_roll_prize', {
   rollId: bigint('roll_id', { mode: 'number' }).notNull(),
   attrType: smallint('attr_type').notNull().default(1), // 1商品 2优惠券
   attrValue: bigint('attr_value', { mode: 'number' }).notNull().default(0),
+  prizeLevel: integer('prize_level').notNull().default(0), // 奖品等级（后台配置）
   num: integer('num').notNull().default(1),
   weigh: integer('weigh').notNull().default(0), // 详情奖品排序
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
 }, t => [index('mh_roll_prize_roll_idx').on(t.rollId, t.attrType)])
 
 // 参与记录：详情热度 / is_join / join_num / 抽奖码 / 中奖

@@ -28,8 +28,28 @@ export async function GET(request: Request) {
   const nickname = (searchParams.get('nickname') || '').trim()
   const phone = (searchParams.get('phone') || '').trim()
 
+  const badgeIdRaw = searchParams.get('badge_id')
+  let badgeId: number | undefined
+  if (badgeIdRaw != null && badgeIdRaw !== '') {
+    badgeId = Number(badgeIdRaw)
+    if (!Number.isInteger(badgeId)) return fail('头衔ID格式有误')
+  }
+
+  // 对齐旧默认 ''；不传时由 lib 按 ''==0 排除已拥有用户
+  const badgeStatusRaw = searchParams.get('badge_status')
+  const badgeStatus = badgeStatusRaw == null ? '' : badgeStatusRaw
+
   try {
-    const data = await getUserList({ page, limit, uid, code, nickname, phone })
+    const data = await getUserList({
+      page,
+      limit,
+      uid,
+      code,
+      nickname,
+      phone,
+      badgeId,
+      badgeStatus,
+    })
     return ok(data)
   } catch (error) {
     console.error('[user/info/getUserList]', error)
