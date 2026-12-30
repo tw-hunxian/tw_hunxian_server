@@ -119,11 +119,15 @@ export const mhRedPacketReceiveLog = pgTable('mh_red_packet_receive_log', {
 })
 
 export const mhReimbursement = pgTable('mh_reimbursement', {
-  reimbursementId: bigint('reimbursement_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_reimbursement_reimbursement_id_seq'::regclass)`),
+  rbsId: bigint('rbs_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_reimbursement_rbs_id_seq'::regclass)`),
+  input: varchar('input', { length: 60 }).notNull().default(''), // 用途
   price: bigint('price', { mode: 'number' }).notNull().default(0), // 分
-  status: smallint('status').notNull().default(0), // 0 正常
-  inputTime: timestamp('input_time', { withTimezone: true }),
-  createTime: timestamp('create_time', { withTimezone: true }),
+  textarea: varchar('textarea', { length: 60 }).notNull().default(''), // 说明
+  status: smallint('status').notNull().default(0), // 0正常 1软删
+  inputTime: timestamp('input_time', { withTimezone: true }), // 报销时间
+  updateTime: timestamp('update_time', { withTimezone: true }),
+  createUser: bigint('create_user', { mode: 'number' }).notNull().default(0), // admin_id
+  updateUser: bigint('update_user', { mode: 'number' }).notNull().default(0), // admin_id
 })
 
 export const mhConsumption = pgTable('mh_consumption', {

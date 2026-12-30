@@ -15,9 +15,11 @@ const IMAGE_TYPE_PHOTO = 1
 const IMAGE_TYPE_AVATAR = 2
 const IMAGE_TYPE_BANNER = 3
 const IMAGE_TYPE_AD = 4
+const VIDEO_TYPE = 1 // 对齐旧 OssService::VIDEO_TYPE
 const SMALL_IMAGE_SIZE_LIMIT_MB = 1
 const MAX_IMAGE_SIZE_LIMIT_MB = 3
 const AD_IMAGE_SIZE_LIMIT_MB = 5
+const VIDEO_SIZE_LIMIT_MB = 5
 
 function prefixForType(directory: string, type: number): string {
   const per = directory.replace(/^\/+|\/+$/g, '')
@@ -99,6 +101,19 @@ async function uploadToBlob(objectKey: string, body: Buffer, contentType: string
   }
 }
 
+async function putObject(objectKey: string, body: Buffer, contentType: string): Promise<string> {
+  const blobToken = getBlobReadWriteToken()
+  if (blobToken) {
+    return uploadToBlob(objectKey, body, contentType, blobToken)
+  }
+  const drive = getStoresDrive()
+  if (drive !== 'oss') {
+    // S3 本批未迁 SDK；与现网 OSS 配置对齐
+    throw new ImageUploadError('當前僅支持 OSS 上傳，請設置 STORES_DRIVE=oss')
+  }
+  return uploadToOss(objectKey, body, contentType)
+}
+
 // 对齐 GlobalController::imageUpload；有 BLOB_READ_WRITE_TOKEN 时优先 Vercel Blob
 export async function uploadImageFile(file: File, type = IMAGE_TYPE_AVATAR): Promise<{ url: string }> {
   if (!file || !(file instanceof File) || file.size <= 0) {
@@ -111,19 +126,33 @@ export async function uploadImageFile(file: File, type = IMAGE_TYPE_AVATAR): Pro
   const objectKey = `${prefix}/${stampName(file.name || 'image.jpg')}`
   const buf = Buffer.from(await file.arrayBuffer())
   const contentType = file.type || 'application/octet-stream'
+  const url = await putObject(objectKey, buf, contentType)
+  return { url }
+}
 
-  const blobToken = getBlobReadWriteToken()
-  if (blobToken) {
-    const url = await uploadToBlob(objectKey, buf, contentType, blobToken)
-    return { url }
+// 对齐 OssService::fileUpload（type=1 视频 mp4，≤5MB）
+export async function uploadVideoFile(file: File, type = VIDEO_TYPE): Promise<{ url: string }> {
+  if (!file || !(file instanceof File) || file.size <= 0) {
+    throw new ImageUploadError('文件格式有误')
+  }
+  if (type !== VIDEO_TYPE) {
+    throw new ImageUploadError('类型格式有误')
+  }
+  const ext = (file.name.split('.').pop() || '').toLowerCase()
+  if (ext !== 'mp4' && file.type !== 'video/mp4') {
+    throw new ImageUploadError('文件格式不合法')
+  }
+  const sizeMb = file.size / (1024 * 1024)
+  if (sizeMb > VIDEO_SIZE_LIMIT_MB || sizeMb === 0) {
+    throw new ImageUploadError(`文件最大为 ${VIDEO_SIZE_LIMIT_MB} M`)
   }
 
-  const drive = getStoresDrive()
-  if (drive !== 'oss') {
-    // S3 本批未迁 SDK；与现网 OSS 配置对齐
-    throw new ImageUploadError('當前僅支持 OSS 上傳，請設置 STORES_DRIVE=oss')
-  }
-
-  const url = await uploadToOss(objectKey, buf, contentType)
+  const cfg = getOssConfig()
+  const per = cfg.directory.replace(/^\/+|\/+$/g, '')
+  const prefix = per ? `${per}/video` : 'video'
+  const objectKey = `${prefix}/${stampName(file.name || 'video.mp4')}`
+  const buf = Buffer.from(await file.arrayBuffer())
+  const contentType = file.type || 'video/mp4'
+  const url = await putObject(objectKey, buf, contentType)
   return { url }
 }

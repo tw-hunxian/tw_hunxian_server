@@ -1,8 +1,17 @@
-import { sql } from 'drizzle-orm'
+import { and, eq, notInArray, sql } from 'drizzle-orm'
 import { db } from '@/db'
+import { mhBoutique, mhBoutiqueWinningLotteryAnimation } from '@/db/schema'
+import { getHongKongNow } from '@/lib/common/hong-kong-time'
 
 function num(v: unknown): number {
   return Number(v ?? 0)
+}
+
+export class BoutiqueAdminError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'BoutiqueAdminError'
+  }
 }
 
 export type BoutiqueListFilter = {
@@ -94,4 +103,98 @@ export async function getBoutiqueList(f: BoutiqueListFilter) {
   })
 
   return { total, page, limit, list }
+}
+
+// 对齐 BoutiqueController::getBoutique — 按玩法 key 分组下拉
+export async function getBoutiqueSelect() {
+  const rows = await db
+    .select({
+      level_category_key: mhBoutique.levelCategoryKey,
+      level_category_value: mhBoutique.levelCategoryValue,
+    })
+    .from(mhBoutique)
+    .groupBy(mhBoutique.levelCategoryKey, mhBoutique.levelCategoryValue)
+
+  return rows.map((r) => ({
+    level_category_key: r.level_category_key,
+    level_category_value: r.level_category_value,
+  }))
+}
+
+export type BoutiqueAnimationInput = {
+  animation_id?: number
+  animation_url?: string
+}
+
+// 对齐 BoutiqueController::editBoutique
+export async function editBoutique(input: {
+  boutique_id: number
+  level_name?: string
+  animation?: BoutiqueAnimationInput[]
+}) {
+  const [first] = await db
+    .select()
+    .from(mhBoutique)
+    .where(eq(mhBoutique.boutiqueId, input.boutique_id))
+    .limit(1)
+  if (!first) throw new BoutiqueAdminError('数据未找到')
+
+  const now = getHongKongNow()
+  const levelName = (input.level_name ?? '').trim()
+  const newAnimation = input.animation ?? []
+
+  try {
+    await db.transaction(async (tx) => {
+      if (levelName && levelName !== first.levelName) {
+        await tx
+          .update(mhBoutique)
+          .set({ levelName, updateTime: now })
+          .where(eq(mhBoutique.boutiqueId, input.boutique_id))
+      }
+
+      // 不在提交列表中的动画物理删除
+      const keepIds = newAnimation
+        .map((a) => num(a.animation_id))
+        .filter((id) => id > 0)
+      if (keepIds.length) {
+        await tx
+          .delete(mhBoutiqueWinningLotteryAnimation)
+          .where(and(
+            eq(mhBoutiqueWinningLotteryAnimation.boutiqueId, input.boutique_id),
+            notInArray(mhBoutiqueWinningLotteryAnimation.boutiqueWinningLotteryAnimationId, keepIds),
+          ))
+      } else {
+        await tx
+          .delete(mhBoutiqueWinningLotteryAnimation)
+          .where(eq(mhBoutiqueWinningLotteryAnimation.boutiqueId, input.boutique_id))
+      }
+
+      for (const anim of newAnimation) {
+        const animId = num(anim.animation_id)
+        const url = anim.animation_url ?? ''
+        if (animId) {
+          const [animation] = await tx
+            .select()
+            .from(mhBoutiqueWinningLotteryAnimation)
+            .where(eq(mhBoutiqueWinningLotteryAnimation.boutiqueWinningLotteryAnimationId, animId))
+            .limit(1)
+          if (animation && animation.animationUrl !== url) {
+            await tx
+              .update(mhBoutiqueWinningLotteryAnimation)
+              .set({ animationUrl: url, updateTime: now })
+              .where(eq(mhBoutiqueWinningLotteryAnimation.boutiqueWinningLotteryAnimationId, animId))
+          }
+        } else {
+          await tx.insert(mhBoutiqueWinningLotteryAnimation).values({
+            boutiqueId: input.boutique_id,
+            animationUrl: url,
+            createTime: now,
+          })
+        }
+      }
+    })
+  } catch (e) {
+    if (e instanceof BoutiqueAdminError) throw e
+    throw new BoutiqueAdminError(e instanceof Error ? e.message : '编辑失败')
+  }
 }

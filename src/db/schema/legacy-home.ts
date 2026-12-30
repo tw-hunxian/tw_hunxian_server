@@ -31,6 +31,15 @@ export const mhBanner = pgTable('mh_banner', {
   updateTime: timestamp('update_time', { withTimezone: true }),
 }, t => [index('mh_banner_pos_idx').on(t.positionId, t.isRelease, t.weigh)])
 
+// 轮播图位置/分类
+export const mhBannerPosition = pgTable('mh_banner_position', {
+  bannerPositionId: bigint('banner_position_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_banner_position_id_seq'::regclass)`),
+  positionTitle: varchar('position_title', { length: 64 }).notNull().default(''),
+  weigh: integer('weigh').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
 export const mhCategory = pgTable('mh_category', {
   categoryId: bigint('category_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_category_id_seq'::regclass)`),
   pid: smallint('pid').notNull().default(0), // 所属玩法编号，与旧库 mh_category.pid 一致，按值精确筛选

@@ -109,3 +109,19 @@ export async function editConfig(config: Record<string, unknown>) {
     throw new ConfigSettingsError('更新失败')
   }
 }
+
+// 对齐 ConfigModel::getTitleValueByName
+export async function getConfigData(name: string) {
+  const [row] = await db
+    .select({
+      config_id: mhConfig.configId,
+      name: mhConfig.name,
+      title: mhConfig.title,
+      type: mhConfig.type,
+      value: mhConfig.value,
+    })
+    .from(mhConfig)
+    .where(eq(mhConfig.name, name))
+    .limit(1)
+  return row ?? {}
+}

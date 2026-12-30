@@ -78,6 +78,37 @@ export const mhUserCouponsSourceRecord = pgTable('mh_user_coupons_source_record'
   createTime: timestamp('create_time', { withTimezone: true }),
 })
 
+// 分享优惠券主表（对齐 ShareCouponModel / mh_share_coupon）
+export const mhShareCoupon = pgTable('mh_share_coupon', {
+  shareCouponId: bigint('share_coupon_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_share_coupon_share_coupon_id_seq'::regclass)`),
+  uid: bigint('uid', { mode: 'number' }).notNull().default(0), // 用户ID
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+// 分享优惠券限额子表
+export const mhShareCouponLimit = pgTable('mh_share_coupon_limit', {
+  shareCouponLimitId: bigint('share_coupon_limit_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_share_coupon_limit_share_coupon_limit_id_seq'::regclass)`),
+  shareCouponId: bigint('share_coupon_id', { mode: 'number' }).notNull().default(0),
+  couponId: bigint('coupon_id', { mode: 'number' }).notNull().default(0),
+  totalNum: integer('total_num').notNull().default(0), // 可分享总数
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+// 分享优惠券领取记录（列表汇总当日已发用）
+export const mhShareCouponReceiveRecord = pgTable('mh_share_coupon_receive_record', {
+  shareCouponReceiveRecordId: bigint('share_coupon_receive_record_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_share_coupon_receive_record_share_coupon_receive_record_id_seq'::regclass)`),
+  shareCouponRecordId: bigint('share_coupon_record_id', { mode: 'number' }).notNull().default(0),
+  sendUid: bigint('send_uid', { mode: 'number' }).notNull().default(0), // 发放用户
+  receiveUid: bigint('receive_uid', { mode: 'number' }).notNull().default(0), // 领取用户
+  couponId: bigint('coupon_id', { mode: 'number' }).notNull().default(0),
+  num: integer('num').notNull().default(0),
+  createTime: timestamp('create_time', { withTimezone: true }),
+})
+
 export const mhMonopoly = pgTable('mh_monopoly', {
   monopolyId: bigint('monopoly_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_monopoly_monopoly_id_seq'::regclass)`),
   adminId: bigint('admin_id', { mode: 'number' }), // 创建/编辑管理员
@@ -123,6 +154,18 @@ export const mhMilkSubsidyRule = pgTable('mh_milk_subsidy_rule', {
   rewardType: smallint('reward_type').notNull().default(1), // 1百分比 2商品 3次数
   rate: numeric('rate', { precision: 10, scale: 2, mode: 'number' }).notNull().default(0), // 返利百分比展示值
   milkSubsidyLower: integer('milk_subsidy_lower').notNull().default(0), // 流水门槛，单位分
+  status: smallint('status').notNull().default(0), // 0正常 1删除
+  createTime: timestamp('create_time', { withTimezone: true }),
+  updateTime: timestamp('update_time', { withTimezone: true }),
+})
+
+// 奶补规则奖励明细（对齐 MilkSubsidyRewardModel / mh_milk_subsidy_reward）
+export const mhMilkSubsidyReward = pgTable('mh_milk_subsidy_reward', {
+  milkSubsidyRewardId: bigint('milk_subsidy_reward_id', { mode: 'number' }).primaryKey().default(sql`nextval('mh_milk_subsidy_reward_milk_subsidy_reward_id_seq'::regclass)`),
+  milkSubsidyRuleId: bigint('milk_subsidy_rule_id', { mode: 'number' }).notNull().default(0),
+  rewardValue: varchar('reward_value', { length: 60 }).notNull().default(''), // 按 reward_type：商品 id / 玩法主 id
+  playType: smallint('play_type').notNull().default(0), // 1无限 2一番 5闯关 6箱子 7钥匙 8魔王 9对对碰
+  num: integer('num').notNull().default(0),
   status: smallint('status').notNull().default(0), // 0正常 1删除
   createTime: timestamp('create_time', { withTimezone: true }),
   updateTime: timestamp('update_time', { withTimezone: true }),
